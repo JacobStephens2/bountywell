@@ -43,11 +43,11 @@ export class HistoryView {
             calendarHtml += `<div class="history-day-header">${day}</div>`;
         });
 
-        for (let i = 0; i < leadingBlankCount; i++) {
-            calendarHtml += `<div class="history-day empty"></div>`;
-        }
+        const blankCell = '<div class="history-day empty"></div>';
+        calendarHtml += blankCell.repeat(leadingBlankCount);
 
-        for (const { date, isToday, canEdit, percentage } of days) {
+        for (const { date, isToday, canEdit, percentage, blankBefore } of days) {
+            calendarHtml += blankCell.repeat(blankBefore);
             const hasData = percentage !== null;
             let colorClass = 'history-day-none';
             if (hasData) {

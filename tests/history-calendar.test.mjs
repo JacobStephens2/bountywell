@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getHistoryCalendar } from '../js/history-calendar.js';
+import { dayKey } from '../js/day-log.js';
 
 test('History opens in the local current month and pages one month from March 31', () => {
     const today = new Date(2026, 2, 31, 23, 45);
@@ -61,10 +62,10 @@ test('History shows local dates through today and counts tracked future records 
     const calendar = getHistoryCalendar({ today, log, categories });
 
     assert.deepEqual(calendar.days.slice(0, 4), [
-        { date: new Date(2026, 2, 1), isToday: false, canEdit: true, percentage: null },
-        { date: new Date(2026, 2, 2), isToday: false, canEdit: true, percentage: 67 },
-        { date: new Date(2026, 2, 3), isToday: true, canEdit: true, percentage: 100 },
-        { date: new Date(2026, 2, 4), isToday: false, canEdit: false, percentage: null },
+        { date: new Date(2026, 2, 1), isToday: false, canEdit: true, percentage: null, blankBefore: 0 },
+        { date: new Date(2026, 2, 2), isToday: false, canEdit: true, percentage: 67, blankBefore: 0 },
+        { date: new Date(2026, 2, 3), isToday: true, canEdit: true, percentage: 100, blankBefore: 0 },
+        { date: new Date(2026, 2, 4), isToday: false, canEdit: false, percentage: null, blankBefore: 0 },
     ]);
     assert.equal(calendar.daysTracked, 3);
     assert.equal(calendar.completeDays, 2);
@@ -96,4 +97,27 @@ test('History shows the Streak as of today across a month boundary on every page
     assert.equal(march.streak, 3);
     assert.equal(february.streak, 3);
     assert.equal(february.completeDays, 2);
+});
+
+test('History leaves a blank at a skipped local date and counts the following date once', t => {
+    const originalTimezone = process.env.TZ;
+    t.after(() => {
+        if (originalTimezone === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTimezone;
+    });
+    process.env.TZ = 'Pacific/Apia';
+
+    const date = new Date(2011, 11, 31);
+    const calendar = getHistoryCalendar({
+        today: new Date(2012, 0, 2),
+        requestedMonth: new Date(2011, 11, 1),
+        log: { [dayKey(date)]: { beans: [0] } },
+        categories: [{ id: 'beans', servings: 1 }],
+    });
+
+    const december31Cells = calendar.days.filter(day => day.date.getDate() === 31);
+    assert.deepEqual(december31Cells.map(day => day.percentage), [100]);
+    assert.equal(december31Cells[0].blankBefore, 1);
+    assert.equal(calendar.daysTracked, 1);
+    assert.equal(calendar.completeDays, 1);
 });

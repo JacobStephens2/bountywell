@@ -32,10 +32,14 @@ const urlsToCache = [
 
 // Install event - cache resources
 self.addEventListener('install', event => {
+    const requests = urlsToCache.map(url => {
+        // Refresh the shell and unversioned scripts without bypassing the icon cache.
+        const reload = url === '/' || /\.(html|js)$/.test(url);
+        return new Request(url, { cache: reload ? 'reload' : 'default' });
+    });
     event.waitUntil(
         caches.open(CACHE_NAME)
-            // Refresh unversioned modules even if the browser still has a fresh HTTP cache entry.
-            .then(cache => cache.addAll(urlsToCache.map(url => new Request(url, { cache: 'reload' }))))
+            .then(cache => cache.addAll(requests))
             .then(() => {
                 // Skip waiting to activate immediately
                 return self.skipWaiting();
