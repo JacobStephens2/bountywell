@@ -1,22 +1,24 @@
 // Service Worker for Bountywell
 
-const CACHE_VERSION = 'v2.1.4';
+const APP_VERSION = '2.1.5';
+const CACHE_VERSION = `v${APP_VERSION}`;
 const CACHE_NAME = `bountywell-${CACHE_VERSION}`;
 const urlsToCache = [
     '/',
     '/index.html',
-    '/styles.css',
-    '/app.js',
+    `/styles.css?v=${APP_VERSION}`,
+    `/app.js?v=${APP_VERSION}`,
     '/js/categories.js',
     '/js/storage.js',
     '/js/household.js',
     '/js/day-log.js',
     '/js/pwa.js',
     '/js/history.js',
+    '/js/history-calendar.js',
     '/js/auth.js',
     '/js/focus-trap.js',
-    '/manifest.json',
-    '/favicon.ico',
+    `/manifest.json?v=${APP_VERSION}`,
+    `/favicon.ico?v=${APP_VERSION}`,
     '/assets/icons/icon-48x48.png',
     '/assets/icons/icon-72x72.png',
     '/assets/icons/icon-96x96.png',
@@ -30,11 +32,14 @@ const urlsToCache = [
 
 // Install event - cache resources
 self.addEventListener('install', event => {
+    const requests = urlsToCache.map(url => {
+        // Refresh the shell and unversioned scripts without bypassing the icon cache.
+        const reload = url === '/' || /\.(html|js)$/.test(url);
+        return new Request(url, { cache: reload ? 'reload' : 'default' });
+    });
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => {
-                return cache.addAll(urlsToCache);
-            })
+            .then(cache => cache.addAll(requests))
             .then(() => {
                 // Skip waiting to activate immediately
                 return self.skipWaiting();

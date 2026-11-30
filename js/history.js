@@ -1,20 +1,17 @@
 // History view: calendar, streaks, and day-detail drill-down
 
 import * as storage from './storage.js';
-import * as dayLog from './day-log.js';
-import { getActiveCategories } from './categories.js';
+import { getHistoryCalendar } from './history-calendar.js';
 import { trapFocus } from './focus-trap.js';
 
 export class HistoryView {
     constructor(app) {
         this.app = app;
-        this.viewDate = new Date();
         this._escHandler = null;
         this._releaseFocus = null;
     }
 
     open() {
-        this.viewDate = new Date();
         this.render();
     }
 
@@ -28,30 +25,16 @@ export class HistoryView {
         }
     }
 
-    getCategories() {
-        return this.app.categories;
-    }
-
-    render() {
+    render(requestedMonth) {
         this.close();
 
-        const log = storage.loadData(this.app.currentProfile);
-        const categories = this.getCategories();
-
-        const year = this.viewDate.getFullYear();
-        const month = this.viewDate.getMonth();
-        const monthName = this.viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-
-        const firstDay = new Date(year, month, 1);
-        const lastDay = new Date(year, month + 1, 0);
-        const startDayOfWeek = firstDay.getDay();
-        const daysInMonth = lastDay.getDate();
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        // Monthly stats
-        let daysTracked = 0;
-        let completeDays = 0;
+        const { month, previous, next, leadingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
+            today: new Date(),
+            requestedMonth,
+            log: storage.loadData(this.app.currentProfile),
+            categories: this.app.categories,
+        });
+        const monthName = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
         // Build calendar cells
         let calendarHtml = '';
@@ -60,51 +43,33 @@ export class HistoryView {
             calendarHtml += `<div class="history-day-header">${day}</div>`;
         });
 
-        for (let i = 0; i < startDayOfWeek; i++) {
-            calendarHtml += `<div class="history-day empty"></div>`;
-        }
+        const blankCell = '<div class="history-day empty"></div>';
+        calendarHtml += blankCell.repeat(leadingBlankCount);
 
-        for (let day = 1; day <= daysInMonth; day++) {
-            const date = new Date(year, month, day);
-            const dateKey = dayLog.dayKey(date);
-            const isFuture = date > today;
-            const isToday = dateKey === dayLog.dayKey(today);
-
-            const { done, total } = dayLog.dayProgress(log, date, categories);
-            const tracked = done > 0;
-            if (tracked) {
-                daysTracked++;
-                if (done >= total) completeDays++;
-            }
-
-            const percentage = total > 0 ? Math.round((done / total) * 100) : 0;
+        for (const { date, isToday, canEdit, percentage, blankBefore } of days) {
+            calendarHtml += blankCell.repeat(blankBefore);
+            const hasData = percentage !== null;
             let colorClass = 'history-day-none';
-            if (!isFuture && tracked) {
+            if (hasData) {
                 if (percentage >= 100) colorClass = 'history-day-full';
                 else if (percentage >= 75) colorClass = 'history-day-high';
                 else if (percentage >= 50) colorClass = 'history-day-mid';
                 else if (percentage > 0) colorClass = 'history-day-low';
             }
 
-            const futureClass = isFuture ? 'future' : '';
+            const futureClass = canEdit ? '' : 'future';
             const todayClass = isToday ? 'today' : '';
-            const hasData = tracked && !isFuture ? 'has-data' : '';
-            const clickable = !isFuture ? 'clickable' : '';
+            const dataClass = hasData ? 'has-data' : '';
+            const clickable = canEdit ? 'clickable' : '';
 
             calendarHtml += `
-                <div class="history-day ${colorClass} ${futureClass} ${todayClass} ${hasData} ${clickable}"
-                     data-date="${dateKey}"
-                     ${hasData ? `title="${percentage}% complete — click to edit"` : !isFuture ? 'title="Click to edit"' : ''}>
-                    <span class="history-day-number">${day}</span>
-                    ${!isFuture && tracked ? `<span class="history-day-pct">${percentage}%</span>` : ''}
+                <div class="history-day ${colorClass} ${futureClass} ${todayClass} ${dataClass} ${clickable}"
+                     ${hasData ? `title="${percentage}% complete — click to edit"` : canEdit ? 'title="Click to edit"' : ''}>
+                    <span class="history-day-number">${date.getDate()}</span>
+                    ${hasData ? `<span class="history-day-pct">${percentage}%</span>` : ''}
                 </div>
             `;
         }
-
-        const streak = dayLog.streak(log, categories, today);
-
-        // Don't allow navigating past current month
-        const isCurrentMonth = year === today.getFullYear() && month === today.getMonth();
 
         const modal = document.createElement('div');
         modal.className = 'history-modal';
@@ -133,9 +98,9 @@ export class HistoryView {
                 <div class="history-nav">
                     <button class="history-nav-btn history-prev" aria-label="Previous month">&larr;</button>
                     <span class="history-month-label">${monthName}</span>
-                    <button class="history-nav-btn history-next ${isCurrentMonth ? 'disabled' : ''}"
+                    <button class="history-nav-btn history-next ${next ? '' : 'disabled'}"
                             aria-label="Next month"
-                            ${isCurrentMonth ? 'disabled' : ''}>&rarr;</button>
+                            ${next ? '' : 'disabled'}>&rarr;</button>
                 </div>
 
                 <div class="history-calendar">
@@ -169,20 +134,19 @@ export class HistoryView {
         });
 
         modal.querySelector('.history-prev').addEventListener('click', () => {
-            this.viewDate.setMonth(this.viewDate.getMonth() - 1);
-            this.render();
+            this.render(previous);
         });
 
-        if (!isCurrentMonth) {
+        if (next) {
             modal.querySelector('.history-next').addEventListener('click', () => {
-                this.viewDate.setMonth(this.viewDate.getMonth() + 1);
-                this.render();
+                this.render(next);
             });
         }
 
-        modal.querySelectorAll('.history-day.clickable').forEach(cell => {
+        modal.querySelectorAll('.history-day:not(.empty)').forEach((cell, index) => {
+            const { date, canEdit } = days[index];
+            if (!canEdit) return;
             cell.addEventListener('click', () => {
-                const date = new Date(cell.dataset.date);
                 this.close();
                 this.app.navigateToDate(date);
             });

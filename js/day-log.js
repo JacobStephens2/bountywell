@@ -47,22 +47,34 @@ export function dayProgress(log, date, categories) {
     return { done, total };
 }
 
+export function isComplete({ done, total }) {
+    return total > 0 && done >= total;
+}
+
 // Consecutive Complete days ending yesterday, plus today if today is
 // already complete. An incomplete today does not break the streak.
 export function streak(log, categories, today) {
-    let count = isComplete(log, today, categories) ? 1 : 0;
+    let count = isComplete(dayProgress(log, today, categories)) ? 1 : 0;
     const d = new Date(today);
-    d.setDate(d.getDate() - 1);
-    while (isComplete(log, d, categories)) {
+    moveToPreviousDay(d);
+    while (isComplete(dayProgress(log, d, categories))) {
         count++;
-        d.setDate(d.getDate() - 1);
+        moveToPreviousDay(d);
     }
     return count;
 }
 
-function isComplete(log, date, categories) {
-    const { done, total } = dayProgress(log, date, categories);
-    return total > 0 && done >= total;
+function moveToPreviousDay(date) {
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const currentDay = date.getDate();
+    let day = date.getDate();
+
+    // A skipped civil date can normalize back to the current day.
+    do {
+        day--;
+        date.setFullYear(year, month, day);
+    } while (date.getDate() === currentDay && date.getMonth() === month);
 }
 
 function writeServings(log, date, categoryId, done) {

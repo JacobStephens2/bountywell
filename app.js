@@ -1,5 +1,5 @@
 // Bountywell - Main Application Logic
-// Version: 2.1.4 - Household is one record for export, import and sync
+// Version: 2.1.5 - History pages one calendar month at a time
 
 import { getCategoriesForDietType, getActiveCategories, getAllCategories, PRESETS, getCategoryNameHtml } from './js/categories.js';
 import * as storage from './js/storage.js';
@@ -596,7 +596,8 @@ class BountywellTracker {
     }
 
     updateProgress(log) {
-        const { done, total } = dayLog.dayProgress(log, this.currentDate, this.categories);
+        const progress = dayLog.dayProgress(log, this.currentDate, this.categories);
+        const { done, total } = progress;
 
         const progressFill = document.getElementById('progress-fill');
         const progressCount = document.getElementById('progress-count');
@@ -607,7 +608,7 @@ class BountywellTracker {
         progressCount.textContent = done;
         totalServingsElement.textContent = total;
 
-        if (total > 0 && done >= total) {
+        if (dayLog.isComplete(progress)) {
             progressFill.style.background = 'linear-gradient(90deg, #508041, #38672a)';
             this.showCompletionCelebration();
         } else if (percentage >= 75) {

@@ -19,3 +19,5 @@ The words below mean one thing each in code, issues and reviews. Where the UI an
 **Complete day** - a day where Servings done is at least the total Servings in the Person's current Plan (`done >= total`). Past days are judged against the current Plan, because historic Plans are not stored.
 
 **Streak** - the number of consecutive Complete days ending yesterday, plus today if today is already complete. An incomplete today does not break the Streak.
+
+**History** - the selected Person's monthly view of their Day log. It shows progress and monthly totals against their current Plan, shows the Streak as of today, and lets them open any day through today for editing in the tracker.
