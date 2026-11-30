@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { getHistoryCalendar } from '../js/history-calendar.js';
 import { dayKey } from '../js/day-log.js';
 
@@ -120,4 +121,28 @@ test('History leaves a blank at a skipped local date and counts the following da
     assert.equal(december31Cells[0].blankBefore, 1);
     assert.equal(calendar.daysTracked, 1);
     assert.equal(calendar.completeDays, 1);
+});
+
+test('History counts the Streak across a skipped local date', () => {
+    const moduleUrl = new URL('../js/history-calendar.js', import.meta.url).href;
+    // A child process timeout catches a Streak that never advances past the skipped date.
+    const result = spawnSync(process.execPath, ['--input-type=module', '-'], {
+        env: { ...process.env, TZ: 'Pacific/Apia' },
+        encoding: 'utf8',
+        timeout: 3000,
+        input: `
+            import assert from 'node:assert/strict';
+            import { getHistoryCalendar } from ${JSON.stringify(moduleUrl)};
+
+            const calendar = getHistoryCalendar({
+                today: new Date(2012, 0, 1, 12),
+                log: { 'Sat Dec 31 2011': { beans: [0] } },
+                categories: [{ id: 'beans', servings: 1 }],
+            });
+            assert.equal(calendar.streak, 1);
+        `,
+    });
+
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
 });

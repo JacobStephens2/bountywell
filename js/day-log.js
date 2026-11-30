@@ -56,12 +56,25 @@ export function isComplete({ done, total }) {
 export function streak(log, categories, today) {
     let count = isComplete(dayProgress(log, today, categories)) ? 1 : 0;
     const d = new Date(today);
-    d.setDate(d.getDate() - 1);
+    moveToPreviousDay(d);
     while (isComplete(dayProgress(log, d, categories))) {
         count++;
-        d.setDate(d.getDate() - 1);
+        moveToPreviousDay(d);
     }
     return count;
+}
+
+function moveToPreviousDay(date) {
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const currentDay = date.getDate();
+    let day = date.getDate();
+
+    // A skipped civil date can normalize back to the current day.
+    do {
+        day--;
+        date.setFullYear(year, month, day);
+    } while (date.getDate() === currentDay && date.getMonth() === month);
 }
 
 function writeServings(log, date, categoryId, done) {
