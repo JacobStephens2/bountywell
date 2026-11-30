@@ -1,5 +1,5 @@
 // Bountywell - Main Application Logic
-// Version: 2.1.4 - Household is one record for export, import and sync
+// Version: 2.1.5 - History pages one calendar month at a time
 
 import { getCategoriesForDietType, getActiveCategories, getAllCategories, PRESETS, getCategoryNameHtml } from './js/categories.js';
 import * as storage from './js/storage.js';
