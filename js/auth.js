@@ -246,7 +246,7 @@ export class AuthManager {
                         <button class="auth-close-btn">&times;</button>
                     </div>
                     <div class="auth-account-info">
-                        <p class="auth-email">${this.email}</p>
+                        <p class="auth-email"></p>
                         <p class="auth-sync-status">Last synced: ${syncText}</p>
                     </div>
                     <div class="auth-actions">
@@ -258,6 +258,8 @@ export class AuthManager {
             `;
 
             document.body.appendChild(modal);
+            // Assigned as text so a stored email cannot become markup.
+            modal.querySelector('.auth-email').textContent = this.email;
             requestAnimationFrame(() => modal.classList.add('show'));
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');

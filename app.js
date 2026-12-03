@@ -143,19 +143,29 @@ class BountywellTracker {
             }
 
             profileBtn.style.setProperty('--profile-color', profile.color);
-            profileBtn.innerHTML = `
-                <span class="profile-icon">${profile.emoji || '👤'}</span>
-                <span class="profile-name">${profile.name}</span>
-                <button class="edit-profile-btn" data-profile-id="${profileId}">✏️</button>
-            `;
+
+            // Emoji, name and id come from stored or synced Household data,
+            // so render them as text, never as interpolated HTML.
+            const iconSpan = document.createElement('span');
+            iconSpan.className = 'profile-icon';
+            iconSpan.textContent = profile.emoji || '👤';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'profile-name';
+            nameSpan.textContent = profile.name;
+
+            const editBtn = document.createElement('button');
+            editBtn.className = 'edit-profile-btn';
+            editBtn.dataset.profileId = profileId;
+            editBtn.textContent = '✏️';
+
+            profileBtn.append(iconSpan, nameSpan, editBtn);
 
             profileBtn.addEventListener('click', (e) => {
                 if (!e.target.classList.contains('edit-profile-btn')) {
                     this.switchProfile(profileId);
                 }
             });
-
-            const editBtn = profileBtn.querySelector('.edit-profile-btn');
             editBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.editProfileName(profileId);
@@ -344,11 +354,13 @@ class BountywellTracker {
     showProfileNameUpdated(newName) {
         const confirmationDiv = document.createElement('div');
         confirmationDiv.className = 'profile-update-confirmation';
-        confirmationDiv.innerHTML = `
-            <div class="confirmation-content">
-                <span>✅ Profile name updated to "${newName}"</span>
-            </div>
-        `;
+
+        const content = document.createElement('div');
+        content.className = 'confirmation-content';
+        const message = document.createElement('span');
+        message.textContent = '✅ Profile name updated to "' + newName + '"';
+        content.appendChild(message);
+        confirmationDiv.appendChild(content);
 
         document.body.appendChild(confirmationDiv);
 
@@ -651,7 +663,7 @@ class BountywellTracker {
             <div class="celebration-content">
                 <div class="celebration-icon">🎉</div>
                 <h2>Congratulations!</h2>
-                <p>${this.profiles[this.currentProfile].name} has completed today's nourishment plan!</p>
+                <p class="celebration-name"></p>
                 <p class="celebration-message">Thank you for honoring this temple of the Holy Spirit. Your care for your body glorifies God and respects the sacred gift of life He has entrusted to you.</p>
                 <div class="celebration-verses">
                     <p>"${verse.text}"</p>
@@ -662,6 +674,9 @@ class BountywellTracker {
         `;
 
         document.body.appendChild(celebrationModal);
+        // Assigned as text so a stored name cannot become markup.
+        celebrationModal.querySelector('.celebration-name').textContent =
+            this.profiles[this.currentProfile].name + " has completed today's nourishment plan!";
         localStorage.setItem(celebrationKey, 'true');
 
         setTimeout(() => {
