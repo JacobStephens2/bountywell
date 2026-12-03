@@ -5,40 +5,93 @@ import { readFileSync } from 'node:fs';
 // Regression for GHSA-7fqf-v7vc-pf4v (issue #20): profile fields and the
 // account email are attacker-influenceable (a synced or imported Household
 // can carry markup in a Person's name, emoji or id), so the profile UI must
-// render them as text, never interpolated into innerHTML. No DOM library is
-// available to node:test here, so - like tests/service-worker.test.mjs -
-// this test works from the source: the vulnerable interpolations must be
-// gone and a text assignment for each field must be present instead.
+// render them as text, never interpolated into innerHTML. app.js loads
+// against window/document and exports nothing, js/auth.js rendering needs a
+// DOM, and node:test here has no DOM library, so this guard works from the
+// source, scoped to each rendering function: inside that body the field must
+// not be interpolated into a template or assigned to innerHTML, and a
+// textContent/dataset assignment of the same field must be present.
 
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const authSource = readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8');
 
-test('profile selector renders emoji, name and id as text, not interpolated HTML', () => {
-    assert.equal(appSource.includes('${profile.emoji'), false);
-    assert.equal(appSource.includes('${profile.name}'), false);
-    assert.equal(appSource.includes('data-profile-id="${profileId}"'), false);
+// Slices one method's body (its first {...} block) out of a source file.
+// The search anchor is the indented class-method definition, so call sites
+// (this.method(...)) are not matched. Brace counting copes with these
+// bodies: interpolation braces inside their template literals come in
+// balanced ${ } pairs.
+function methodBody(source, name) {
+    const start = source.indexOf('\n    ' + name);
+    assert.notEqual(start, -1, `missing function ${name}`);
+    const open = source.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < source.length; i++) {
+        if (source[i] === '{') depth++;
+        else if (source[i] === '}') {
+            depth--;
+            if (depth === 0) return source.slice(open, i + 1);
+        }
+    }
+    assert.fail(`unbalanced braces in ${name}`);
+}
 
-    assert.match(appSource, /\.textContent\s*=\s*profile\.emoji\s*\|\|\s*'👤'/);
-    assert.match(appSource, /\.textContent\s*=\s*profile\.name\b/);
-    // Outer profile button already used dataset; the edit button must too.
-    const datasetAssignments = appSource.match(/\.dataset\.profileId\s*=\s*profileId\b/g) || [];
-    assert.equal(datasetAssignments.length >= 2, true);
+function assertRenderedAsText(body, { interpolations, htmlAssignments, textAssignments }) {
+    for (const re of interpolations) {
+        assert.equal(re.test(body), false, `field interpolated into a template: ${re}`);
+    }
+    for (const re of htmlAssignments) {
+        assert.equal(re.test(body), false, `field assigned to innerHTML: ${re}`);
+    }
+    for (const re of textAssignments) {
+        assert.match(body, re);
+    }
+}
+
+test('profile selector renders emoji, name and id as text, not interpolated HTML', () => {
+    const body = methodBody(appSource, 'setProfileSelector()');
+    assertRenderedAsText(body, {
+        interpolations: [
+            /\$\{\s*profile\.emoji/,
+            /\$\{\s*profile\.name\b/,
+            /\$\{\s*profileId\b/,
+        ],
+        htmlAssignments: [
+            /innerHTML\s*\+?=[^;]*profile\.(emoji|name)\b/,
+            /innerHTML\s*\+?=[^;]*\bprofileId\b/,
+        ],
+        textAssignments: [
+            /\.textContent\s*=\s*profile\.emoji\s*\|\|\s*'👤'/,
+            /\.textContent\s*=\s*profile\.name\b/,
+            /editBtn\.dataset\.profileId\s*=\s*profileId\b/,
+        ],
+    });
 });
 
 test('profile confirmation renders the new name as text', () => {
-    assert.equal(appSource.includes('${newName}'), false);
-    assert.match(appSource, /\.textContent\s*=.*newName/);
+    const body = methodBody(appSource, 'showProfileNameUpdated(');
+    assertRenderedAsText(body, {
+        interpolations: [/\$\{\s*newName\b/],
+        htmlAssignments: [/innerHTML\s*\+?=[^;]*\bnewName\b/],
+        textAssignments: [/\.textContent\s*=[^;]*\bnewName\b/],
+    });
 });
 
 test('celebration renders the profile name as text', () => {
-    assert.equal(appSource.includes('${this.profiles[this.currentProfile].name}'), false);
-    assert.match(
-        appSource,
-        /\.textContent\s*=\s*[\s\S]{0,120}?has completed today's nourishment plan!/,
-    );
+    const body = methodBody(appSource, 'showCompletionCelebration()');
+    assertRenderedAsText(body, {
+        interpolations: [/\$\{\s*this\.profiles\[this\.currentProfile\]\.name\b/],
+        htmlAssignments: [/innerHTML\s*\+?=[^;]*this\.profiles\[this\.currentProfile\]\.name\b/],
+        textAssignments: [
+            /querySelector\('\.celebration-name'\)\.textContent\s*=\s*this\.profiles\[this\.currentProfile\]\.name\s*\+/,
+        ],
+    });
 });
 
 test('account modal renders the email as text', () => {
-    assert.equal(authSource.includes('<p class="auth-email">${this.email}</p>'), false);
-    assert.match(authSource, /querySelector\('\.auth-email'\)\.textContent\s*=\s*this\.email\b/);
+    const body = methodBody(authSource, 'showAccountModal()');
+    assertRenderedAsText(body, {
+        interpolations: [/\$\{\s*this\.email\b/],
+        htmlAssignments: [/innerHTML\s*\+?=[^;]*this\.email\b/],
+        textAssignments: [/querySelector\('\.auth-email'\)\.textContent\s*=\s*this\.email\b/],
+    });
 });
