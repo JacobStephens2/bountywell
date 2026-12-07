@@ -40,6 +40,7 @@ export function getHistoryCalendar({ today, requestedMonth, log, categories }) {
         previous,
         next,
         leadingBlankCount,
+        trailingBlankCount: blankBefore,
         days,
         daysTracked,
         completeDays,

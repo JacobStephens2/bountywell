@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { runInTimeZone } from './helpers/time-zone.mjs';
 import {
     dayKey,
     servingsDone,
@@ -206,26 +206,17 @@ test('streak', async (t) => {
 
 test('Streak crosses a skipped date but stops at an existing day with no Servings', () => {
     const moduleUrl = new URL('../js/day-log.js', import.meta.url).href;
-    const result = spawnSync(process.execPath, ['--input-type=module', '-'], {
-        env: { ...process.env, TZ: 'Pacific/Apia' },
-        encoding: 'utf8',
-        timeout: 3000,
-        input: `
-            import assert from 'node:assert/strict';
-            import { streak } from ${JSON.stringify(moduleUrl)};
+    runInTimeZone('Pacific/Apia', `
+        import { streak } from ${JSON.stringify(moduleUrl)};
 
-            const today = new Date(2012, 0, 1, 12);
-            const categories = [{ id: 'beans', servings: 1 }];
-            const log = {
-                'Tue Dec 27 2011': { beans: [0] },
-                'Thu Dec 29 2011': { beans: [0] },
-                'Sat Dec 31 2011': { beans: [0] },
-            };
-            assert.equal(streak(log, categories, today), 2);
-            assert.equal(streak({ ...log, 'Sun Jan 01 2012': { beans: [0] } }, categories, today), 3);
-        `,
-    });
-
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stderr);
+        const today = new Date(2012, 0, 1, 12);
+        const categories = [{ id: 'beans', servings: 1 }];
+        const log = {
+            'Tue Dec 27 2011': { beans: [0] },
+            'Thu Dec 29 2011': { beans: [0] },
+            'Sat Dec 31 2011': { beans: [0] },
+        };
+        assert.equal(streak(log, categories, today), 2);
+        assert.equal(streak({ ...log, 'Sun Jan 01 2012': { beans: [0] } }, categories, today), 3);
+    `);
 });

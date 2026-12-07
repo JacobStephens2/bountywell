@@ -1,23 +1,13 @@
 import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { runInTimeZone } from './helpers/time-zone.mjs';
 
 const moduleUrl = new URL('../js/local-day.js', import.meta.url).href;
 
 function inTimeZone(timeZone, check) {
-    const result = spawnSync(process.execPath, ['--input-type=module', '-'], {
-        env: { ...process.env, TZ: timeZone },
-        encoding: 'utf8',
-        timeout: 3000,
-        input: `
-            import assert from 'node:assert/strict';
-            import * as localDay from ${JSON.stringify(moduleUrl)};
-            (${check})(assert, localDay);
-        `,
-    });
-
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stderr);
+    runInTimeZone(timeZone, `
+        import * as localDay from ${JSON.stringify(moduleUrl)};
+        (${check})(assert, localDay);
+    `);
 }
 
 test('steps over the skipped Apia date in both directions and stops at today', () => {
@@ -36,6 +26,25 @@ test('stepping stops at the Date range limits', () => {
     inTimeZone('UTC', (assert, { stepLocalDay }) => {
         assert.equal(stepLocalDay(new Date(-8.64e15), -1), null);
         assert.equal(stepLocalDay(new Date(8.64e15), 1), null);
+    });
+});
+
+test('stepping can reach the first representable Local day in either offset direction', () => {
+    for (const zone of ['America/New_York', 'Asia/Tokyo']) {
+        inTimeZone(zone, (assert, { stepLocalDay }) => {
+            const first = new Date(-8.64e15);
+            const following = new Date(first.getTime() + 86_400_000);
+            assert.deepEqual(stepLocalDay(following, -1), first);
+            assert.equal(stepLocalDay(first, -1), null);
+        });
+    }
+});
+
+test('steps inward from the earliest local day in New York', () => {
+    inTimeZone('America/New_York', (assert, { stepLocalDay }) => {
+        const start = new Date(-8.64e15 + 3_600_000);
+        assert.equal(start.getDate(), 19);
+        assert.deepEqual(stepLocalDay(start, 1), new Date(-271821, 3, 20));
     });
 });
 
@@ -117,5 +126,29 @@ test('month geometry preserves low years, December rollover, and leap and common
         assert.equal(leap.slots.length, 29);
         assert.equal(leap.slots[28].date.toISOString(), '0096-02-29T00:00:00.000Z');
         assert.equal(leap.slots[28].canEdit, true);
+    });
+});
+
+test('pages to the earliest representable UTC month with its full civil geometry', () => {
+    inTimeZone('UTC', (assert, { getLocalMonthPage }) => {
+        const first = new Date(-8.64e15);
+        const page = getLocalMonthPage({ today: new Date(2026, 11, 7), requestedMonth: first });
+        assert.deepEqual(page.month, first);
+        assert.equal(page.previous, null);
+        assert.equal(page.next.toISOString(), '-271821-05-01T00:00:00.000Z');
+        assert.equal(page.slots.length, 30);
+        assert.equal(page.slots[18], null);
+        assert.deepEqual(page.slots[19].date, first);
+    });
+});
+
+test('the last representable UTC month retains its remaining civil slots', () => {
+    inTimeZone('UTC', (assert, { getLocalMonthPage }) => {
+        const today = new Date(8.64e15);
+        const page = getLocalMonthPage({ today });
+        assert.equal(page.slots.length, 30);
+        assert.deepEqual(page.slots[12], { date: today, isToday: true, canEdit: true });
+        assert.equal(page.slots[13], null);
+        assert.equal(page.next, null);
     });
 });

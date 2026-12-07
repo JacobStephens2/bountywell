@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { runInTimeZone } from './helpers/time-zone.mjs';
 import { getHistoryCalendar } from '../js/history-calendar.js';
 import { dayKey } from '../js/day-log.js';
 
@@ -126,23 +126,40 @@ test('History leaves a blank at a skipped local date and counts the following da
 test('History counts the Streak across a skipped local date', () => {
     const moduleUrl = new URL('../js/history-calendar.js', import.meta.url).href;
     // A child process timeout catches a Streak that never advances past the skipped date.
-    const result = spawnSync(process.execPath, ['--input-type=module', '-'], {
-        env: { ...process.env, TZ: 'Pacific/Apia' },
-        encoding: 'utf8',
-        timeout: 3000,
-        input: `
-            import assert from 'node:assert/strict';
-            import { getHistoryCalendar } from ${JSON.stringify(moduleUrl)};
+    runInTimeZone('Pacific/Apia', `
+        import { getHistoryCalendar } from ${JSON.stringify(moduleUrl)};
 
-            const calendar = getHistoryCalendar({
-                today: new Date(2012, 0, 1, 12),
-                log: { 'Sat Dec 31 2011': { beans: [0] } },
-                categories: [{ id: 'beans', servings: 1 }],
-            });
-            assert.equal(calendar.streak, 1);
-        `,
-    });
+        const calendar = getHistoryCalendar({
+            today: new Date(2012, 0, 1, 12),
+            log: { 'Sat Dec 31 2011': { beans: [0] } },
+            categories: [{ id: 'beans', servings: 1 }],
+        });
+        assert.equal(calendar.streak, 1);
+    `);
+});
 
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stderr);
+test('History renders an empty cell for a skipped last day of the month', () => {
+    const moduleUrl = new URL('../js/history.js', import.meta.url).href;
+    runInTimeZone('Pacific/Kiritimati', `
+        import { HistoryView } from ${JSON.stringify(moduleUrl)};
+
+        const modal = {
+            addEventListener() {},
+            setAttribute() {},
+            querySelector: () => ({ addEventListener() {} }),
+            querySelectorAll: () => [],
+        };
+        globalThis.document = {
+            addEventListener() {},
+            createElement: () => modal,
+            querySelector: () => null,
+            body: { appendChild() {} },
+        };
+        Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null } });
+        globalThis.requestAnimationFrame = () => {};
+        new HistoryView({ currentProfile: 'user', categories: [] }).render(new Date(1994, 11, 1));
+        assert.match(modal.innerHTML, /December 1994/);
+        assert.equal([...modal.innerHTML.matchAll(/class="history-day /g)].length, 35);
+        assert.equal([...modal.innerHTML.matchAll(/class="history-day empty"/g)].length, 5);
+    `);
 });
