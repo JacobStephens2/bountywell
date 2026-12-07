@@ -28,7 +28,7 @@ export class HistoryView {
     render(requestedMonth) {
         this.close();
 
-        const { month, previous, next, leadingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
+        const { month, previous, next, leadingBlankCount, trailingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
             today: new Date(),
             requestedMonth,
             log: storage.loadData(this.app.currentProfile),
@@ -70,6 +70,7 @@ export class HistoryView {
                 </div>
             `;
         }
+        calendarHtml += blankCell.repeat(trailingBlankCount);
 
         const modal = document.createElement('div');
         modal.className = 'history-modal';
@@ -96,7 +97,9 @@ export class HistoryView {
                 </div>
 
                 <div class="history-nav">
-                    <button class="history-nav-btn history-prev" aria-label="Previous month">&larr;</button>
+                    <button class="history-nav-btn history-prev ${previous ? '' : 'disabled'}"
+                            aria-label="Previous month"
+                            ${previous ? '' : 'disabled'}>&larr;</button>
                     <span class="history-month-label">${monthName}</span>
                     <button class="history-nav-btn history-next ${next ? '' : 'disabled'}"
                             aria-label="Next month"
@@ -133,9 +136,11 @@ export class HistoryView {
             if (e.target === modal) this.close();
         });
 
-        modal.querySelector('.history-prev').addEventListener('click', () => {
-            this.render(previous);
-        });
+        if (previous) {
+            modal.querySelector('.history-prev').addEventListener('click', () => {
+                this.render(previous);
+            });
+        }
 
         if (next) {
             modal.querySelector('.history-next').addEventListener('click', () => {
