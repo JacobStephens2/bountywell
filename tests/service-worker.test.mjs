@@ -31,4 +31,5 @@ test('the service worker refreshes unversioned app code without bypassing the ic
     assert.equal(cacheMode('/assets/icons/icon-512x512.png'), 'default');
     assert.equal(cacheMode('/js/history.js'), 'reload');
     assert.equal(cacheMode('/js/history-calendar.js'), 'reload');
+    assert.equal(cacheMode('/js/local-day.js'), 'reload');
 });

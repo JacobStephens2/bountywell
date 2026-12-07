@@ -9,6 +9,8 @@
 //
 // Pure functions only: callers load and save the log through storage.js.
 
+import { stepLocalDay } from './local-day.js';
+
 export function dayKey(date) {
     return date.toDateString();
 }
@@ -55,26 +57,12 @@ export function isComplete({ done, total }) {
 // already complete. An incomplete today does not break the streak.
 export function streak(log, categories, today) {
     let count = isComplete(dayProgress(log, today, categories)) ? 1 : 0;
-    const d = new Date(today);
-    moveToPreviousDay(d);
-    while (isComplete(dayProgress(log, d, categories))) {
+    let date = stepLocalDay(today, -1);
+    while (date && isComplete(dayProgress(log, date, categories))) {
         count++;
-        moveToPreviousDay(d);
+        date = stepLocalDay(date, -1);
     }
     return count;
-}
-
-function moveToPreviousDay(date) {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    const currentDay = date.getDate();
-    let day = date.getDate();
-
-    // A skipped civil date can normalize back to the current day.
-    do {
-        day--;
-        date.setFullYear(year, month, day);
-    } while (date.getDate() === currentDay && date.getMonth() === month);
 }
 
 function writeServings(log, date, categoryId, done) {

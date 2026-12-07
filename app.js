@@ -1,9 +1,10 @@
 // Bountywell - Main Application Logic
-// Version: 2.1.5 - History pages one calendar month at a time
+// Version: 2.1.6 - Share local-day navigation with History and Streak
 
 import { getCategoriesForDietType, getActiveCategories, getAllCategories, PRESETS, getCategoryNameHtml } from './js/categories.js';
 import * as storage from './js/storage.js';
 import * as dayLog from './js/day-log.js';
+import { resolvePickerDay, stepLocalDay } from './js/local-day.js';
 import * as household from './js/household.js';
 import { PwaManager } from './js/pwa.js';
 import { HistoryView } from './js/history.js';
@@ -110,7 +111,7 @@ class BountywellTracker {
         // Sync the hidden date picker value
         const picker = document.getElementById('date-picker');
         if (picker) {
-            const y = this.currentDate.getFullYear();
+            const y = String(this.currentDate.getFullYear()).padStart(4, '0');
             const m = String(this.currentDate.getMonth() + 1).padStart(2, '0');
             const d = String(this.currentDate.getDate()).padStart(2, '0');
             picker.value = `${y}-${m}-${d}`;
@@ -455,19 +456,16 @@ class BountywellTracker {
         const datePrevBtn = document.getElementById('date-prev-btn');
         if (datePrevBtn) {
             datePrevBtn.addEventListener('click', () => {
-                const prev = new Date(this.currentDate);
-                prev.setDate(prev.getDate() - 1);
-                this.navigateToDate(prev);
+                const previous = stepLocalDay(this.currentDate, -1);
+                if (previous) this.navigateToDate(previous);
             });
         }
 
         const dateNextBtn = document.getElementById('date-next-btn');
         if (dateNextBtn) {
             dateNextBtn.addEventListener('click', () => {
-                if (this.isViewingToday()) return;
-                const next = new Date(this.currentDate);
-                next.setDate(next.getDate() + 1);
-                this.navigateToDate(next);
+                const next = stepLocalDay(this.currentDate, 1, new Date());
+                if (next) this.navigateToDate(next);
             });
         }
 
@@ -479,16 +477,10 @@ class BountywellTracker {
                 datePicker.showPicker();
             });
 
-            datePicker.addEventListener('change', (e) => {
-                if (e.target.value) {
-                    const parts = e.target.value.split('-');
-                    const picked = new Date(parts[0], parts[1] - 1, parts[2]);
-                    const today = new Date();
-                    today.setHours(0, 0, 0, 0);
-                    if (picked <= today) {
-                        this.navigateToDate(picked);
-                    }
-                }
+            datePicker.addEventListener('change', () => {
+                const picked = resolvePickerDay(datePicker.value, new Date());
+                if (picked) this.navigateToDate(picked);
+                else this.updateDateDisplay();
             });
         }
 
