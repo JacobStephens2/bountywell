@@ -169,6 +169,29 @@ test('null customServings clears the Plan and leaves the Day log', () => {
     assert.equal(localStorage.getItem(storage.getCelebrationKey('ada', DAY)), '1');
 });
 
+test('a present Plan may ask for 0 or 9 Servings and is stored as given', () => {
+    seedHousehold();
+
+    const plan = { beans: 0, beverages: 9 };
+    const result = apply({
+        profiles: {
+            ada: {
+                name: 'Ada',
+                color: '#38672a',
+                emoji: '🫘',
+                dietType: 'vegan',
+                customServings: plan,
+                data: { [DAY]: { beans: [0] } },
+            },
+            bo: adaAndBo().bo,
+        },
+    });
+    assert.equal(result.applied, true);
+    commit(result);
+
+    assert.deepEqual(snapshot().profiles.ada.customServings, { beans: 0, beverages: 9 });
+});
+
 test('a present Plan and emoji replace what was stored', () => {
     seedHousehold();
 
@@ -374,6 +397,26 @@ test('empty, missing, and invalid records are refused and leave storage unchange
         ['numeric dietType', { profiles: { ada: { ...person, dietType: 1 } } }],
         ['array plan', { profiles: { ada: { ...person, customServings: [] } } }],
         ['string plan', { profiles: { ada: { ...person, customServings: 'beans' } } }],
+        ['count above 9', { profiles: { ada: { ...person, customServings: { beans: 10 } } } }],
+        ['count below 0', { profiles: { ada: { ...person, customServings: { beans: -1 } } } }],
+        ['fractional count', { profiles: { ada: { ...person, customServings: { beans: 1.5 } } } }],
+        ['string count', { profiles: { ada: { ...person, customServings: { beans: '2' } } } }],
+        ['boolean count', { profiles: { ada: { ...person, customServings: { beans: true } } } }],
+        ['null count', { profiles: { ada: { ...person, customServings: { beans: null } } } }],
+        ['one bad count in a Plan', { profiles: { ada: { ...person, customServings: { beans: 2, greens: 10 } } } }],
+        ['one person asks for 10 Servings', {
+            profiles: {
+                ada: {
+                    name: 'Ada',
+                    color: '#38672a',
+                    emoji: '🫘',
+                    dietType: 'vegan',
+                    customServings: { beans: 2 },
+                    data: { [DAY]: { beans: [0] } },
+                },
+                bo: { name: 'Bo', color: '#7c5724', customServings: { greens: 10 } },
+            },
+        }],
         ['array day log', { profiles: { ada: { ...person, data: [] } } }],
         ['null day log', { profiles: { ada: { ...person, data: null } } }],
         ['proto profile id', JSON.parse('{"profiles":{"__proto__":{"name":"Neta","color":"#112233","emoji":"🙂","dietType":"standard","customServings":null,"data":{}}}}')],
