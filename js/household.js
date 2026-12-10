@@ -2,7 +2,9 @@
 //
 // Keys stay name, color, emoji, dietType, customServings and data. emoji and
 // customServings were added after the first export, so a missing key keeps the
-// stored value. A present null Plan clears only the Plan. exportDate is not
+// stored value. A present null Plan clears only the Plan. A present Plan is
+// refused unless every count is an integer from 0 through 9, the range
+// Customize clamps an edit to. A bad count is not clamped. exportDate is not
 // part of the record; callers add it and apply ignores it.
 
 import * as storage from './storage.js';
@@ -23,6 +25,17 @@ function isNonEmptyString(value) {
 
 function hasOwn(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+function isServingCount(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 9;
+}
+
+function planCountsAreInRange(plan) {
+    for (const key of Object.keys(plan)) {
+        if (!isServingCount(plan[key])) return false;
+    }
+    return true;
 }
 
 function refused() {
@@ -95,7 +108,7 @@ export function apply(record) {
             plan = storage.loadCustomServings(id);
         } else if (person.customServings === null) {
             plan = null;
-        } else if (isPlainObject(person.customServings)) {
+        } else if (isPlainObject(person.customServings) && planCountsAreInRange(person.customServings)) {
             plan = person.customServings;
         } else {
             return refused();
