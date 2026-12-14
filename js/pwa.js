@@ -2,7 +2,7 @@
 
 import { STORAGE_KEYS } from './storage.js';
 
-const APP_VERSION = 'v2.1.6';
+const APP_VERSION = 'v2.1.7';
 
 export class PwaManager {
     constructor() {

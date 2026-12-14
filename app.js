@@ -1,7 +1,8 @@
 // Bountywell - Main Application Logic
-// Version: 2.1.6 - Share local-day navigation with History and Streak
+// Version: 2.1.7 - Share Plan rules across tracker, History, Customize, and Household
 
-import { getCategoriesForDietType, getActiveCategories, getAllCategories, PRESETS, getCategoryNameHtml } from './js/categories.js';
+import { getCategoryNameHtml } from './js/categories.js';
+import * as plan from './js/plan.js';
 import * as storage from './js/storage.js';
 import * as dayLog from './js/day-log.js';
 import { resolvePickerDay, stepLocalDay } from './js/local-day.js';
@@ -27,8 +28,6 @@ class BountywellTracker {
         this.currentDate = new Date();
         this.profiles = storage.loadProfiles();
         this.currentProfile = storage.loadCurrentProfile();
-        this.customServings = this.loadServings();
-        this.categories = getActiveCategories(this.customServings);
         this.pwa = new PwaManager();
         this.history = new HistoryView(this);
         this.auth = new AuthManager(this);
@@ -38,8 +37,7 @@ class BountywellTracker {
     init() {
         this.updateDateDisplay();
         this.setProfileSelector();
-        this.renderCategories();
-        this.renderDay(storage.loadData(this.currentProfile));
+        this.renderSelectedPlan();
         this.updateHeaderColor();
         this.setupEventListeners();
         this.setupDayChangeDetection();
@@ -60,13 +58,16 @@ class BountywellTracker {
         }
         this.currentProfile = storage.loadCurrentProfile();
         this.profiles = storage.loadProfiles();
-        this.customServings = this.loadServings();
-        this.categories = getActiveCategories(this.customServings);
         this.setProfileSelector();
-        this.renderCategories();
-        this.renderDay(storage.loadData(this.currentProfile));
+        this.renderSelectedPlan();
         this.updateHeaderColor();
         this.updateDateDisplay();
+    }
+
+    renderSelectedPlan() {
+        this.plan = plan.resolve(this.currentProfile);
+        this.renderCategories();
+        this.renderDay(storage.loadData(this.currentProfile));
     }
 
     // --- Date navigation ---
@@ -227,10 +228,7 @@ class BountywellTracker {
             // deleted profile before re-rendering.
             this.currentProfile = Object.keys(this.profiles)[0];
             storage.saveCurrentProfile(this.currentProfile);
-            this.customServings = this.loadServings();
-            this.categories = getActiveCategories(this.customServings);
-            this.renderCategories();
-            this.renderDay(storage.loadData(this.currentProfile));
+            this.renderSelectedPlan();
             this.updateHeaderColor();
         }
 
@@ -244,13 +242,8 @@ class BountywellTracker {
         this.currentProfile = profileId;
         storage.saveCurrentProfile(profileId);
 
-        this.customServings = this.loadServings();
-        this.categories = getActiveCategories(this.customServings);
-
         this.setProfileSelector();
-        this.renderCategories();
-
-        this.renderDay(storage.loadData(this.currentProfile));
+        this.renderSelectedPlan();
         this.updateHeaderColor();
     }
 
@@ -378,7 +371,7 @@ class BountywellTracker {
         const container = document.getElementById('categories-container');
         container.innerHTML = '';
 
-        this.categories.forEach(category => {
+        this.plan.categories.forEach(category => {
             const categoryElement = this.createCategoryElement(category);
             container.appendChild(categoryElement);
         });
@@ -574,7 +567,7 @@ class BountywellTracker {
     // The browser has already toggled the box; ignore that and re-render
     // every box from the Day log after applying the tap rule.
     onServingChange(checkbox) {
-        const category = this.categories.find(c => c.id === checkbox.dataset.category);
+        const category = this.plan.categories.find(c => c.id === checkbox.dataset.category);
         if (!category) return;
         const index = parseInt(checkbox.dataset.serving, 10);
 
@@ -587,7 +580,7 @@ class BountywellTracker {
     // --- Day rendering ---
 
     renderDay(log) {
-        this.categories.forEach(category => {
+        this.plan.categories.forEach(category => {
             const done = dayLog.servingsDone(log, this.currentDate, category);
             for (let i = 0; i < category.servings; i++) {
                 const checkbox = document.getElementById(`${category.id}-${i}`);
@@ -600,7 +593,7 @@ class BountywellTracker {
     }
 
     updateProgress(log) {
-        const progress = dayLog.dayProgress(log, this.currentDate, this.categories);
+        const progress = dayLog.dayProgress(log, this.currentDate, this.plan.categories);
         const { done, total } = progress;
 
         const progressFill = document.getElementById('progress-fill');
@@ -716,53 +709,35 @@ class BountywellTracker {
 
     // --- Servings customization ---
 
-    loadServings() {
-        const custom = storage.loadCustomServings(this.currentProfile);
-        if (custom) return custom;
-        // Migrate from old diet type system
-        const dietType = storage.loadDietType(this.currentProfile);
-        const preset = PRESETS[dietType] || PRESETS.standard;
-        return { ...preset.servings };
-    }
-
     applyServings(servings) {
-        this.customServings = servings;
         storage.saveCustomServings(this.currentProfile, servings);
-        this.categories = getActiveCategories(servings);
-        this.renderCategories();
-        this.renderDay(storage.loadData(this.currentProfile));
+        this.renderSelectedPlan();
         this.auth.schedulePush();
     }
 
     showCustomizeModal() {
-        const existing = document.querySelector('.customize-modal');
-        if (existing) existing.remove();
-
-        const allCats = getAllCategories();
-        const servings = { ...this.customServings };
+        if (document.querySelector('.customize-modal')) return;
+        let draft = plan.customize(this.plan.servings);
 
         const modal = document.createElement('div');
         modal.className = 'customize-modal';
 
-        const presetBtns = Object.entries(PRESETS).map(([key, p]) =>
-            `<button class="preset-btn" data-preset="${key}">${p.name}</button>`
+        const presetBtns = draft.presets.map(({ id, name }) =>
+            `<button class="preset-btn" data-preset="${id}">${name}</button>`
         ).join('');
 
-        const catRows = allCats.map(cat => {
-            const count = servings[cat.id] || 0;
+        const catRows = draft.rows.map(({ id, icon, name, count }) => {
             return `
-                <div class="customize-row ${count === 0 ? 'disabled' : ''}" data-cat-id="${cat.id}">
-                    <span class="customize-icon">${cat.icon}</span>
-                    <span class="customize-name">${cat.name}</span>
+                <div class="customize-row ${count === 0 ? 'disabled' : ''}" data-cat-id="${id}">
+                    <span class="customize-icon">${icon}</span>
+                    <span class="customize-name">${name}</span>
                     <div class="customize-controls">
-                        <button class="customize-minus" data-cat-id="${cat.id}">-</button>
-                        <span class="customize-count" data-cat-id="${cat.id}">${count}</span>
-                        <button class="customize-plus" data-cat-id="${cat.id}">+</button>
+                        <button class="customize-minus" data-cat-id="${id}">-</button>
+                        <span class="customize-count" data-cat-id="${id}">${count}</span>
+                        <button class="customize-plus" data-cat-id="${id}">+</button>
                     </div>
                 </div>`;
         }).join('');
-
-        const total = Object.values(servings).reduce((s, v) => s + v, 0);
 
         modal.innerHTML = `
             <div class="customize-content">
@@ -778,7 +753,7 @@ class BountywellTracker {
                     ${catRows}
                 </div>
                 <div class="customize-footer">
-                    <span class="customize-total">Total: <strong>${total}</strong> servings</span>
+                    <span class="customize-total">Total: <strong>${draft.total}</strong> servings</span>
                     <button class="customize-save-btn">Save</button>
                 </div>
             </div>
@@ -790,50 +765,42 @@ class BountywellTracker {
         modal.setAttribute('aria-modal', 'true');
         const releaseFocus = trapFocus(modal);
 
-        const updateCount = (catId, delta) => {
-            const newVal = Math.max(0, Math.min(9, (servings[catId] || 0) + delta));
-            servings[catId] = newVal;
-            modal.querySelector(`.customize-count[data-cat-id="${catId}"]`).textContent = newVal;
-            const row = modal.querySelector(`.customize-row[data-cat-id="${catId}"]`);
-            row.classList.toggle('disabled', newVal === 0);
-            const total = Object.values(servings).reduce((s, v) => s + v, 0);
-            modal.querySelector('.customize-total strong').textContent = total;
+        const editDraft = (action) => {
+            draft = plan.customize(draft.servings, action);
+            for (const { id, count } of draft.rows) {
+                const row = modal.querySelector(`.customize-row[data-cat-id="${id}"]`);
+                row.querySelector('.customize-count').textContent = count;
+                row.classList.toggle('disabled', count === 0);
+            }
+            modal.querySelector('.customize-total strong').textContent = draft.total;
         };
 
         modal.querySelectorAll('.customize-minus').forEach(btn => {
-            btn.addEventListener('click', () => updateCount(btn.dataset.catId, -1));
+            btn.addEventListener('click', () => editDraft({ type: 'step', categoryId: btn.dataset.catId, delta: -1 }));
         });
 
         modal.querySelectorAll('.customize-plus').forEach(btn => {
-            btn.addEventListener('click', () => updateCount(btn.dataset.catId, 1));
+            btn.addEventListener('click', () => editDraft({ type: 'step', categoryId: btn.dataset.catId, delta: 1 }));
         });
 
         modal.querySelectorAll('.preset-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const preset = PRESETS[btn.dataset.preset];
-                Object.assign(servings, preset.servings);
-                allCats.forEach(cat => {
-                    const val = servings[cat.id] || 0;
-                    modal.querySelector(`.customize-count[data-cat-id="${cat.id}"]`).textContent = val;
-                    modal.querySelector(`.customize-row[data-cat-id="${cat.id}"]`).classList.toggle('disabled', val === 0);
-                });
-                const total = Object.values(servings).reduce((s, v) => s + v, 0);
-                modal.querySelector('.customize-total strong').textContent = total;
-            });
+            btn.addEventListener('click', () => editDraft({ type: 'preset', presetId: btn.dataset.preset }));
         });
 
-        const close = () => { releaseFocus(); modal.remove(); };
+        const close = () => {
+            releaseFocus();
+            document.removeEventListener('keydown', escHandler);
+            modal.remove();
+        };
+        const escHandler = (e) => { if (e.key === 'Escape') close(); };
 
         modal.querySelector('.customize-save-btn').addEventListener('click', () => {
-            this.applyServings(servings);
+            this.applyServings(draft.servings);
             close();
         });
 
         modal.querySelector('.customize-close-btn').addEventListener('click', close);
         modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
-        const escHandler = (e) => {
-            if (e.key === 'Escape') { close(); document.removeEventListener('keydown', escHandler); }
-        };
         document.addEventListener('keydown', escHandler);
     }
 

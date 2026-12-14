@@ -8,6 +8,7 @@
 // part of the record; callers add it and apply ignores it.
 
 import * as storage from './storage.js';
+import { countsAreInRange } from './plan.js';
 
 const DEFAULT_NAME = 'You';
 const DEFAULT_COLOR = '#38672a';
@@ -25,17 +26,6 @@ function isNonEmptyString(value) {
 
 function hasOwn(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
-}
-
-function isServingCount(value) {
-    return Number.isInteger(value) && value >= 0 && value <= 9;
-}
-
-function planCountsAreInRange(plan) {
-    for (const key of Object.keys(plan)) {
-        if (!isServingCount(plan[key])) return false;
-    }
-    return true;
 }
 
 function refused() {
@@ -108,7 +98,7 @@ export function apply(record) {
             plan = storage.loadCustomServings(id);
         } else if (person.customServings === null) {
             plan = null;
-        } else if (isPlainObject(person.customServings) && planCountsAreInRange(person.customServings)) {
+        } else if (isPlainObject(person.customServings) && countsAreInRange(person.customServings)) {
             plan = person.customServings;
         } else {
             return refused();

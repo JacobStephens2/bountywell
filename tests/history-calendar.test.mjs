@@ -157,9 +157,61 @@ test('History renders an empty cell for a skipped last day of the month', () => 
         };
         Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null } });
         globalThis.requestAnimationFrame = () => {};
-        new HistoryView({ currentProfile: 'user', categories: [] }).render(new Date(1994, 11, 1));
+        new HistoryView({ currentProfile: 'user' }).render(new Date(1994, 11, 1));
         assert.match(modal.innerHTML, /December 1994/);
         assert.equal([...modal.innerHTML.matchAll(/class="history-day /g)].length, 35);
         assert.equal([...modal.innerHTML.matchAll(/class="history-day empty"/g)].length, 5);
+    `);
+});
+
+test('History uses the current Person’s Plan when paging', () => {
+    const historyUrl = new URL('../js/history.js', import.meta.url).href;
+    const storageUrl = new URL('../js/storage.js', import.meta.url).href;
+    const memoryStorageUrl = new URL('./helpers/memory-storage.mjs', import.meta.url).href;
+    runInTimeZone('UTC', `
+        import { HistoryView } from ${JSON.stringify(historyUrl)};
+        import * as storage from ${JSON.stringify(storageUrl)};
+        import { createMemoryStorage } from ${JSON.stringify(memoryStorageUrl)};
+
+        const RealDate = Date;
+        globalThis.Date = class extends RealDate {
+            constructor(...args) {
+                super(...(args.length ? args : [2026, 10, 15, 12]));
+            }
+        };
+        const clicks = new Map();
+        const modal = {
+            addEventListener() {},
+            setAttribute() {},
+            querySelector: selector => ({
+                addEventListener: (event, listener) => clicks.set(selector, listener),
+            }),
+            querySelectorAll: () => [],
+        };
+        globalThis.document = {
+            addEventListener() {},
+            removeEventListener() {},
+            createElement: () => modal,
+            querySelector: () => null,
+            body: { appendChild() {} },
+        };
+        Object.defineProperty(globalThis, 'localStorage', { value: createMemoryStorage() });
+        globalThis.requestAnimationFrame = () => {};
+
+        storage.saveCustomServings('ada', { beans: 9 });
+        storage.saveCustomServings('bo', { beans: 2 });
+        storage.saveData('bo', {
+            'Sat Nov 14 2026': { beans: [0] },
+            'Sat Oct 31 2026': { beans: [0] },
+        });
+        const history = new HistoryView({ currentProfile: 'bo', categories: [{ id: 'beans', servings: 2 }] });
+        history.open();
+        assert.match(modal.innerHTML, /50% complete/);
+
+        storage.saveCustomServings('bo', { beans: 1 });
+        clicks.get('.history-prev')();
+        assert.match(modal.innerHTML, /October 2026/);
+        assert.equal(modal.innerHTML.includes('100% complete'), true, 'History shows the saved Plan’s progress');
+        assert.deepEqual([...modal.innerHTML.matchAll(/history-stat-value">([0-9]+)/g)].map(match => match[1]), ['1', '1', '1']);
     `);
 });

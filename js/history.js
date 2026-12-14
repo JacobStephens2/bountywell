@@ -1,6 +1,7 @@
 // History view: calendar, streaks, and day-detail drill-down
 
 import * as storage from './storage.js';
+import { resolve } from './plan.js';
 import { getHistoryCalendar } from './history-calendar.js';
 import { trapFocus } from './focus-trap.js';
 
@@ -28,11 +29,13 @@ export class HistoryView {
     render(requestedMonth) {
         this.close();
 
+        const personId = this.app.currentProfile;
+        const { categories } = resolve(personId);
         const { month, previous, next, leadingBlankCount, trailingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
             today: new Date(),
             requestedMonth,
-            log: storage.loadData(this.app.currentProfile),
-            categories: this.app.categories,
+            log: storage.loadData(personId),
+            categories,
         });
         const monthName = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 

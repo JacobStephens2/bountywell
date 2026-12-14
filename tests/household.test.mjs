@@ -2,23 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../js/storage.js';
 import { snapshot, apply, commit } from '../js/household.js';
-
-// Methods live on the prototype so Object.keys(localStorage) is the stored
-// keys, which is what deleteProfileData scans for celebration flags.
-function createMemoryStorage() {
-    const storage = Object.create({
-        getItem(key) {
-            return Object.prototype.hasOwnProperty.call(this, key) ? this[key] : null;
-        },
-        setItem(key, value) {
-            this[key] = String(value);
-        },
-        removeItem(key) {
-            delete this[key];
-        },
-    });
-    return storage;
-}
+import { createMemoryStorage } from './helpers/memory-storage.mjs';
 
 const DAY = 'Sun Oct 04 2026';
 const ADA_LOG = { [DAY]: { beans: [0] } };
@@ -103,8 +87,9 @@ test('a round trip through apply and commit keeps the Plan and emoji', () => {
     assert.equal(storage.loadCurrentProfile(), 'ada');
 });
 
-test('an old record with no emoji and no customServings keeps both', () => {
+test('an old record with no emoji or Plan keeps the emoji and a stored legacy count', () => {
     seedHousehold();
+    storage.saveCustomServings('ada', { beans: 12 });
     const stored = dumpStorage();
 
     const result = apply({
@@ -129,7 +114,7 @@ test('an old record with no emoji and no customServings keeps both', () => {
     commit(result);
     const profiles = snapshot().profiles;
     assert.equal(profiles.ada.emoji, '🫘');
-    assert.deepEqual(profiles.ada.customServings, { beans: 2 });
+    assert.deepEqual(profiles.ada.customServings, { beans: 12 });
     assert.equal(profiles.bo.emoji, '👤');
     assert.equal(profiles.bo.customServings, null);
 });
@@ -169,10 +154,10 @@ test('null customServings clears the Plan and leaves the Day log', () => {
     assert.equal(localStorage.getItem(storage.getCelebrationKey('ada', DAY)), '1');
 });
 
-test('a present Plan may ask for 0 or 9 Servings and is stored as given', () => {
+test('a present Plan may ask for 0 or 9 Servings and retain an unknown Category', () => {
     seedHousehold();
 
-    const plan = { beans: 0, beverages: 9 };
+    const plan = { beans: 0, beverages: 9, 'extra-category': 7 };
     const result = apply({
         profiles: {
             ada: {
@@ -189,7 +174,7 @@ test('a present Plan may ask for 0 or 9 Servings and is stored as given', () => 
     assert.equal(result.applied, true);
     commit(result);
 
-    assert.deepEqual(snapshot().profiles.ada.customServings, { beans: 0, beverages: 9 });
+    assert.deepEqual(snapshot().profiles.ada.customServings, { beans: 0, beverages: 9, 'extra-category': 7 });
 });
 
 test('a present Plan and emoji replace what was stored', () => {
@@ -404,7 +389,7 @@ test('empty, missing, and invalid records are refused and leave storage unchange
         ['boolean count', { profiles: { ada: { ...person, customServings: { beans: true } } } }],
         ['null count', { profiles: { ada: { ...person, customServings: { beans: null } } } }],
         ['one bad count in a Plan', { profiles: { ada: { ...person, customServings: { beans: 2, greens: 10 } } } }],
-        ['one person asks for 10 Servings', {
+        ['one person asks for 10 Servings in an unknown Category', {
             profiles: {
                 ada: {
                     name: 'Ada',
@@ -414,7 +399,7 @@ test('empty, missing, and invalid records are refused and leave storage unchange
                     customServings: { beans: 2 },
                     data: { [DAY]: { beans: [0] } },
                 },
-                bo: { name: 'Bo', color: '#7c5724', customServings: { greens: 10 } },
+                bo: { name: 'Bo', color: '#7c5724', customServings: { 'extra-category': 10 } },
             },
         }],
         ['array day log', { profiles: { ada: { ...person, data: [] } } }],
