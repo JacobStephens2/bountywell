@@ -1,16 +1,18 @@
 // Bountywell - Main Application Logic
 // Version: 2.1.7 - Share Plan rules across tracker, History, Customize, and Household
 
-import { getCategoryNameHtml } from './js/category-catalog.js';
+import { getCategoryNameHtml } from './js/categories.js';
 import * as plan from './js/plan.js';
 import * as storage from './js/storage.js';
 import * as dayLog from './js/day-log.js';
 import { resolvePickerDay, stepLocalDay } from './js/local-day.js';
-import * as household from './js/household.js';
+import * as household from './js/household.js?v=2.1.7';
 import { PwaManager } from './js/pwa.js';
 import { HistoryView } from './js/history.js?v=2.1.7';
-import { AuthManager } from './js/auth.js';
+import { AuthManager } from './js/auth.js?v=2.1.7';
 import { trapFocus } from './js/focus-trap.js';
+
+const applyHousehold = record => household.apply(record, plan.countsAreInRange);
 
 // Check for updates on page load (but don't clear cache aggressively)
 if (window.performance && window.performance.navigation.type === window.performance.navigation.TYPE_RELOAD) {
@@ -29,8 +31,8 @@ class BountywellTracker {
         this.profiles = storage.loadProfiles();
         this.currentProfile = storage.loadCurrentProfile();
         this.pwa = new PwaManager();
-        this.history = new HistoryView(this);
-        this.auth = new AuthManager(this);
+        this.history = new HistoryView(this, plan.resolve);
+        this.auth = new AuthManager(this, applyHousehold);
         this.init();
     }
 
@@ -848,7 +850,7 @@ class BountywellTracker {
             reader.onload = (event) => {
                 try {
                     const payload = JSON.parse(event.target.result);
-                    const result = household.apply(payload);
+                    const result = applyHousehold(payload);
                     if (!result.applied) {
                         alert('Invalid file: no profile data found.');
                         return;

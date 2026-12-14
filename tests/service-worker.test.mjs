@@ -16,6 +16,19 @@ test('the Category URL still supports the cached 2.1.6 tracker imports', () => {
     assert.equal(categories[0].servings, 2);
 });
 
+test('refreshed legacy modules still link with only the 2.1.6 cache', () => {
+    const cachedPaths = new Set([
+        'auth.js', 'categories.js', 'day-log.js', 'focus-trap.js', 'history-calendar.js',
+        'history.js', 'household.js', 'local-day.js', 'pwa.js', 'storage.js',
+    ]);
+    for (const path of cachedPaths) {
+        const source = readFileSync(new URL(`../js/${path}`, import.meta.url), 'utf8');
+        for (const [, specifier] of source.matchAll(/\bfrom ['"]\.\/([^'"]+)['"]/g)) {
+            assert.ok(cachedPaths.has(specifier), `${path} can load ${specifier} from the old cache`);
+        }
+    }
+});
+
 test('the service worker refreshes unversioned app code without bypassing the icon cache', async () => {
     const handlers = new Map();
     let precache;
@@ -44,8 +57,9 @@ test('the service worker refreshes unversioned app code without bypassing the ic
     };
     assert.equal(cacheMode('/assets/icons/icon-512x512.png'), 'default');
     assert.equal(cacheMode(`/js/history.js?v=${version}`), 'reload');
+    assert.equal(cacheMode(`/js/household.js?v=${version}`), 'reload');
+    assert.equal(cacheMode(`/js/auth.js?v=${version}`), 'reload');
     assert.equal(cacheMode('/js/history-calendar.js'), 'reload');
     assert.equal(cacheMode('/js/local-day.js'), 'reload');
     assert.equal(cacheMode('/js/plan.js'), 'reload');
-    assert.equal(cacheMode('/js/category-catalog.js'), 'reload');
 });

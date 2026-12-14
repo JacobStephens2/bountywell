@@ -20,8 +20,9 @@ function setServerRecordUnreadable(unreadable) {
 }
 
 export class AuthManager {
-    constructor(app) {
+    constructor(app, applyHousehold = household.apply) {
         this.app = app;
+        this.applyHousehold = applyHousehold;
         this.token = localStorage.getItem(TOKEN_KEY);
         this.email = localStorage.getItem(EMAIL_KEY);
         this._syncTimer = null;
@@ -149,7 +150,7 @@ export class AuthManager {
     commitAcceptedPull(record, updatedAt) {
         let result;
         try {
-            result = household.apply(record);
+            result = this.applyHousehold(record);
         } catch {
             setServerRecordUnreadable(true);
             return false;

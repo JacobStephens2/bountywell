@@ -8,7 +8,6 @@
 // part of the record; callers add it and apply ignores it.
 
 import * as storage from './storage.js';
-import { countsAreInRange } from './plan.js';
 
 const DEFAULT_NAME = 'You';
 const DEFAULT_COLOR = '#38672a';
@@ -26,6 +25,11 @@ function isNonEmptyString(value) {
 
 function hasOwn(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+// Cached 2.1.6 clients call apply without a Plan count check.
+function legacyCountsAreInRange(servings) {
+    return Object.values(servings).every(count => Number.isInteger(count) && count >= 0 && count <= 9);
 }
 
 function refused() {
@@ -55,7 +59,7 @@ export function snapshot() {
     return { profiles: out };
 }
 
-export function apply(record) {
+export function apply(record, countsAreInRange = legacyCountsAreInRange) {
     if (!isPlainObject(record) || !isPlainObject(record.profiles)) return refused();
 
     const ids = Object.keys(record.profiles);

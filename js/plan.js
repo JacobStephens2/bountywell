@@ -1,4 +1,4 @@
-import { getAllCategories } from './category-catalog.js';
+import { getAllCategories } from './categories.js';
 import { loadCustomServings, loadDietType } from './storage.js';
 
 const MIN_SERVINGS = 0;
@@ -34,14 +34,10 @@ function presetServings(personId) {
 
 export function resolve(personId) {
     const servings = { ...(loadCustomServings(personId) ?? presetServings(personId)) };
-    return { servings, categories: getActiveCategories(servings) };
-}
-
-// Also used by the categories.js bridge for a cached 2.1.6 tracker.
-export function getActiveCategories(servings) {
-    return getAllCategories()
+    const categories = getAllCategories()
         .filter(category => servings[category.id] > 0)
         .map(category => ({ ...category, servings: servings[category.id] }));
+    return { servings, categories };
 }
 
 export function customize(servings, action) {

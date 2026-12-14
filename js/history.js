@@ -1,13 +1,14 @@
 // History view: calendar, streaks, and day-detail drill-down
 
 import * as storage from './storage.js';
-import { resolve } from './plan.js';
 import { getHistoryCalendar } from './history-calendar.js';
 import { trapFocus } from './focus-trap.js';
 
 export class HistoryView {
-    constructor(app) {
+    // The cached 2.1.6 tracker supplies Categories directly.
+    constructor(app, resolvePlan = () => ({ categories: app.categories })) {
         this.app = app;
+        this.resolvePlan = resolvePlan;
         this._escHandler = null;
         this._releaseFocus = null;
     }
@@ -30,7 +31,7 @@ export class HistoryView {
         this.close();
 
         const personId = this.app.currentProfile;
-        const { categories } = resolve(personId);
+        const { categories } = this.resolvePlan(personId);
         const { month, previous, next, leadingBlankCount, trailingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
             today: new Date(),
             requestedMonth,

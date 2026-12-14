@@ -1,8 +1,11 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../js/storage.js';
-import { snapshot, apply, commit } from '../js/household.js';
+import { snapshot, apply as applyHousehold, commit } from '../js/household.js';
+import { countsAreInRange } from '../js/plan.js';
 import { createMemoryStorage } from './helpers/memory-storage.mjs';
+
+const apply = record => applyHousehold(record, countsAreInRange);
 
 const DAY = 'Sun Oct 04 2026';
 const ADA_LOG = { [DAY]: { beans: [0] } };
