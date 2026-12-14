@@ -1,4 +1,4 @@
-// Category definitions and preset configurations
+// Category metadata and links
 
 // Master list of all possible categories
 export function getAllCategories() {
@@ -19,7 +19,8 @@ export function getAllCategories() {
     ];
 }
 
-// Preset serving configurations (0 = category excluded)
+// Frozen exports used by the cached 2.1.6 tracker. This URL must remain
+// self-contained while that release can still revalidate its old cache.
 export const PRESETS = {
     standard: {
         name: 'Daily Dozen–inspired',
@@ -43,18 +44,15 @@ export const PRESETS = {
     },
 };
 
-// Build active categories array from a servings map
+// The cached tracker supplies its own servings map.
 export function getActiveCategories(customServings) {
     return getAllCategories()
         .filter(cat => (customServings[cat.id] || 0) > 0)
         .map(cat => ({ ...cat, servings: customServings[cat.id] }));
 }
 
-// Backward compatibility: derive categories from a diet type string
-export function getCategoriesForDietType(dietType) {
-    const preset = PRESETS[dietType] || PRESETS.standard;
-    return getActiveCategories(preset.servings);
-}
+// The 2.1.6 tracker imports this name without calling it.
+export const getCategoriesForDietType = undefined;
 
 // Map category IDs to NutritionFacts.org link URLs. Used with the written
 // permission of Dr. Michael Greger, granted 2026-08-07.

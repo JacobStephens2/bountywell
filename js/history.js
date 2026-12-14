@@ -5,8 +5,10 @@ import { getHistoryCalendar } from './history-calendar.js';
 import { trapFocus } from './focus-trap.js';
 
 export class HistoryView {
-    constructor(app) {
+    // The cached 2.1.6 tracker supplies Categories directly.
+    constructor(app, resolvePlan = () => ({ categories: app.categories })) {
         this.app = app;
+        this.resolvePlan = resolvePlan;
         this._escHandler = null;
         this._releaseFocus = null;
     }
@@ -28,11 +30,13 @@ export class HistoryView {
     render(requestedMonth) {
         this.close();
 
+        const personId = this.app.currentProfile;
+        const { categories } = this.resolvePlan(personId);
         const { month, previous, next, leadingBlankCount, trailingBlankCount, days, daysTracked, completeDays, streak } = getHistoryCalendar({
             today: new Date(),
             requestedMonth,
-            log: storage.loadData(this.app.currentProfile),
-            categories: this.app.categories,
+            log: storage.loadData(personId),
+            categories,
         });
         const monthName = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 

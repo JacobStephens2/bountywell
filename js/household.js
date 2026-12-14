@@ -27,15 +27,9 @@ function hasOwn(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
 }
 
-function isServingCount(value) {
-    return Number.isInteger(value) && value >= 0 && value <= 9;
-}
-
-function planCountsAreInRange(plan) {
-    for (const key of Object.keys(plan)) {
-        if (!isServingCount(plan[key])) return false;
-    }
-    return true;
+// Cached 2.1.6 clients call apply without a Plan count check.
+function legacyCountsAreInRange(servings) {
+    return Object.values(servings).every(count => Number.isInteger(count) && count >= 0 && count <= 9);
 }
 
 function refused() {
@@ -65,7 +59,7 @@ export function snapshot() {
     return { profiles: out };
 }
 
-export function apply(record) {
+export function apply(record, countsAreInRange = legacyCountsAreInRange) {
     if (!isPlainObject(record) || !isPlainObject(record.profiles)) return refused();
 
     const ids = Object.keys(record.profiles);
@@ -108,7 +102,7 @@ export function apply(record) {
             plan = storage.loadCustomServings(id);
         } else if (person.customServings === null) {
             plan = null;
-        } else if (isPlainObject(person.customServings) && planCountsAreInRange(person.customServings)) {
+        } else if (isPlainObject(person.customServings) && countsAreInRange(person.customServings)) {
             plan = person.customServings;
         } else {
             return refused();

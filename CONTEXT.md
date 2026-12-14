@@ -6,11 +6,11 @@ The words below mean one thing each in code, issues and reviews. Where the UI an
 
 **Household** - every Person on this install, synced and exported as one record. Each Person in the Household has a name, a color, an emoji, a legacy diet-type seed, a Plan or none, and a Day log. The selected Person is not part of the Household; it is which Person this device is showing. A celebration is not part of the Household; it is this device remembering that it already marked a Complete day.
 
-**Category** - one row on the tracker screen, such as Beans or Exercise. Defined in `js/categories.js` with an `id`, a name, an icon and the number of servings the current Plan asks for.
+**Category** - one row on the tracker screen, such as Beans or Exercise. The catalog in `js/categories.js` defines its ID, name, icon, and other metadata. The Person's current Plan supplies its Serving count.
 
 **Serving** - one checkbox in a Category. Servings are counted, not individually identified: a Category with 2 of 3 Servings done shows its first two boxes checked.
 
-**Plan** - how many Servings each Category asks for, for one Person. Edited in Customize and stored as `dailyDozenCustomServings_<profileId>`. Replaces the legacy "diet type" preset (`dailyDozenDietType_<profileId>`), which is now only read to seed a Plan for a Person who never customized one.
+**Plan** - how many Servings each Category asks for, for one Person. A saved map in `dailyDozenCustomServings_<profileId>` takes precedence, including an empty or partial map. With a missing or null map, the legacy diet-type seed (`dailyDozenDietType_<profileId>`) supplies the named preset, falling back to the standard preset. Resolving the effective Plan leaves storage untouched. Existing locally stored counts are read as saved. Customize clamps an edited count to 0 through 9, and Household intake accepts a present map only when every count is an integer in that range.
 
 **Day log** - a Person's record of Servings done, per Category, per day. `js/day-log.js` owns its rules; `storage.loadData`/`saveData` only persist it. Stored as `{ [Day key]: { [categoryId]: number[] } }`, where each array holds the checked Serving indices. Writes store the prefix `[0 .. done-1]` and drop empty Categories and empty days. Reads count the distinct indices below the Category's current Serving count, so indices left over from a larger Plan are ignored.
 
