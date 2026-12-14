@@ -93,3 +93,13 @@ test('removing another Person refreshes the selected Person’s Plan', () => {
     assert.deepEqual(tracker.plan.servings, { beans: 8 });
     assert.equal(tracker.plan.categories[0].servings, 8);
 });
+
+test('opening a day refreshes the selected Person’s Plan', () => {
+    const { tracker } = createTracker();
+    storage.saveCustomServings('ada', { beans: 8 });
+
+    tracker.navigateToDate(new Date(2026, 10, 14));
+
+    assert.deepEqual(tracker.plan.servings, { beans: 8 });
+    assert.equal(tracker.plan.categories[0].servings, 8);
+});

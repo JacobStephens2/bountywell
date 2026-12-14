@@ -82,8 +82,7 @@ class BountywellTracker {
     navigateToDate(date) {
         this.currentDate = date;
         this.updateDateDisplay();
-        this.renderCategories();
-        this.renderDay(storage.loadData(this.currentProfile));
+        this.renderSelectedPlan();
     }
 
     isViewingToday() {
