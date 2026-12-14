@@ -6,7 +6,7 @@ The words below mean one thing each in code, issues and reviews. Where the UI an
 
 **Household** - every Person on this install, synced and exported as one record. Each Person in the Household has a name, a color, an emoji, a legacy diet-type seed, a Plan or none, and a Day log. The selected Person is not part of the Household; it is which Person this device is showing. A celebration is not part of the Household; it is this device remembering that it already marked a Complete day.
 
-**Category** - one row on the tracker screen, such as Beans or Exercise. Defined in `js/categories.js` with an `id`, a name, an icon and the number of servings the current Plan asks for.
+**Category** - one row on the tracker screen, such as Beans or Exercise. The catalog in `js/category-catalog.js` defines its ID, name, icon, and other metadata. The Person's current Plan supplies its Serving count.
 
 **Serving** - one checkbox in a Category. Servings are counted, not individually identified: a Category with 2 of 3 Servings done shows its first two boxes checked.
 

@@ -9,12 +9,13 @@ const urlsToCache = [
     `/styles.css?v=${APP_VERSION}`,
     `/app.js?v=${APP_VERSION}`,
     '/js/categories.js',
+    '/js/category-catalog.js',
     '/js/plan.js',
     '/js/storage.js',
     '/js/household.js',
     '/js/day-log.js',
     '/js/pwa.js',
-    '/js/history.js',
+    `/js/history.js?v=${APP_VERSION}`,
     '/js/history-calendar.js',
     '/js/local-day.js',
     '/js/auth.js',
@@ -36,7 +37,7 @@ const urlsToCache = [
 self.addEventListener('install', event => {
     const requests = urlsToCache.map(url => {
         // Refresh the shell and unversioned scripts without bypassing the icon cache.
-        const reload = url === '/' || /\.(html|js)$/.test(url);
+        const reload = url === '/' || /\.(html|js)(?:\?|$)/.test(url);
         return new Request(url, { cache: reload ? 'reload' : 'default' });
     });
     event.waitUntil(

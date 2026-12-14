@@ -1,14 +1,14 @@
 // Bountywell - Main Application Logic
 // Version: 2.1.7 - Share Plan rules across tracker, History, Customize, and Household
 
-import { getCategoryNameHtml } from './js/categories.js';
+import { getCategoryNameHtml } from './js/category-catalog.js';
 import * as plan from './js/plan.js';
 import * as storage from './js/storage.js';
 import * as dayLog from './js/day-log.js';
 import { resolvePickerDay, stepLocalDay } from './js/local-day.js';
 import * as household from './js/household.js';
 import { PwaManager } from './js/pwa.js';
-import { HistoryView } from './js/history.js';
+import { HistoryView } from './js/history.js?v=2.1.7';
 import { AuthManager } from './js/auth.js';
 import { trapFocus } from './js/focus-trap.js';
 
@@ -56,7 +56,7 @@ class BountywellTracker {
         if (this.isViewingToday()) {
             this.currentDate = new Date();
         }
-        this.currentProfile = storage.loadCurrentProfile();
+        this.selectPerson(storage.loadCurrentProfile());
         this.profiles = storage.loadProfiles();
         this.setProfileSelector();
         this.renderSelectedPlan();
@@ -68,6 +68,11 @@ class BountywellTracker {
         this.plan = plan.resolve(this.currentProfile);
         this.renderCategories();
         this.renderDay(storage.loadData(this.currentProfile));
+    }
+
+    selectPerson(personId) {
+        if (personId !== this.currentProfile) this.closeCustomize?.();
+        this.currentProfile = personId;
     }
 
     // --- Date navigation ---
@@ -226,20 +231,20 @@ class BountywellTracker {
         if (this.currentProfile === profileId) {
             // switchProfile bails if the id is unchanged, so move off the
             // deleted profile before re-rendering.
-            this.currentProfile = Object.keys(this.profiles)[0];
+            this.selectPerson(Object.keys(this.profiles)[0]);
             storage.saveCurrentProfile(this.currentProfile);
-            this.renderSelectedPlan();
-            this.updateHeaderColor();
         }
 
         this.setProfileSelector();
+        this.renderSelectedPlan();
+        this.updateHeaderColor();
         this.auth.schedulePush();
     }
 
     switchProfile(profileId) {
         if (profileId === this.currentProfile) return;
 
-        this.currentProfile = profileId;
+        this.selectPerson(profileId);
         storage.saveCurrentProfile(profileId);
 
         this.setProfileSelector();
@@ -716,7 +721,7 @@ class BountywellTracker {
     }
 
     showCustomizeModal() {
-        if (document.querySelector('.customize-modal')) return;
+        if (this.closeCustomize) return;
         let draft = plan.customize(this.plan.servings);
 
         const modal = document.createElement('div');
@@ -791,8 +796,10 @@ class BountywellTracker {
             releaseFocus();
             document.removeEventListener('keydown', escHandler);
             modal.remove();
+            this.closeCustomize = null;
         };
         const escHandler = (e) => { if (e.key === 'Escape') close(); };
+        this.closeCustomize = close;
 
         modal.querySelector('.customize-save-btn').addEventListener('click', () => {
             this.applyServings(draft.servings);
