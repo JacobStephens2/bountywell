@@ -220,8 +220,8 @@ function applicationOrigin() {
     } catch {
         return DEFAULT_APPLICATION_ORIGIN;
     }
-    const pathOnly = url.pathname === '/' || url.pathname === '';
-    const originOnly = pathOnly
+    const isRootPath = url.pathname === '/' || url.pathname === '';
+    const originOnly = isRootPath
         && url.username === ''
         && url.password === ''
         && url.search === ''
