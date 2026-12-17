@@ -200,6 +200,55 @@ function getMailTransport() {
     });
 }
 
+// Canonical production origins. bountywell.com is the default when APP_URL
+// is missing or is not one of these. The request host is not an origin: Host
+// and X-Forwarded-Host are caller-controlled.
+const ALLOWED_APPLICATION_ORIGINS = new Set([
+    'https://bountywell.com',
+    'https://bountywell.app',
+]);
+const DEFAULT_APPLICATION_ORIGIN = 'https://bountywell.com';
+
+function applicationOrigin() {
+    const configured = process.env.APP_URL;
+    if (typeof configured !== 'string' || configured.trim() === '') {
+        return DEFAULT_APPLICATION_ORIGIN;
+    }
+    let url;
+    try {
+        url = new URL(configured.trim());
+    } catch {
+        return DEFAULT_APPLICATION_ORIGIN;
+    }
+    const isRootPath = url.pathname === '/' || url.pathname === '';
+    const originOnly = isRootPath
+        && url.username === ''
+        && url.password === ''
+        && url.search === ''
+        && url.hash === '';
+    if (!originOnly || !ALLOWED_APPLICATION_ORIGINS.has(url.origin)) {
+        return DEFAULT_APPLICATION_ORIGIN;
+    }
+    return url.origin;
+}
+
+function escapeHtml(value) {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function renderPasswordResetEmail(resetLink) {
+    const escapedLink = escapeHtml(resetLink);
+    return {
+        text: `Reset your password by visiting this link (expires in 1 hour):\n\n${resetLink}\n\nIf you did not request this, you can ignore this email.`,
+        html: `<p>Reset your password by clicking the link below (expires in 1 hour):</p><p><a href="${escapedLink}">${escapedLink}</a></p><p>If you did not request this, you can ignore this email.</p>`,
+    };
+}
+
 router.post('/forgot-password', authLimiter, (req, res) => {
     const { email } = req.body || {};
     if (!email) {
@@ -217,8 +266,8 @@ router.post('/forgot-password', authLimiter, (req, res) => {
     const token = crypto.randomBytes(32).toString('hex');
     stmts.createReset.run(user.id, token);
 
-    const appUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const resetLink = `${appUrl}?reset=${token}`;
+    const resetLink = `${applicationOrigin()}?reset=${token}`;
+    const message = renderPasswordResetEmail(resetLink);
 
     const transport = getMailTransport();
     if (transport) {
@@ -227,8 +276,8 @@ router.post('/forgot-password', authLimiter, (req, res) => {
             from: fromAddr,
             to: normalizedEmail,
             subject: 'Bountywell — Password Reset',
-            text: `Reset your password by visiting this link (expires in 1 hour):\n\n${resetLink}\n\nIf you did not request this, you can ignore this email.`,
-            html: `<p>Reset your password by clicking the link below (expires in 1 hour):</p><p><a href="${resetLink}">${resetLink}</a></p><p>If you did not request this, you can ignore this email.</p>`,
+            text: message.text,
+            html: message.html,
         }).catch(err => {
             console.log('Failed to send reset email:', err.message);
         });
@@ -267,3 +316,4 @@ router.post('/reset-password', authLimiter, (req, res) => {
 });
 
 module.exports = router;
+module.exports.renderPasswordResetEmail = renderPasswordResetEmail;
