@@ -14,7 +14,7 @@ function civilDayNumber(year, month, day) {
     return cursor.getTime() / MILLISECONDS_PER_DAY + cycles * DAYS_PER_CYCLE;
 }
 
-function civilDayNumberOf(date) {
+export function civilDayNumberOf(date) {
     return civilDayNumber(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
@@ -50,11 +50,13 @@ function resolveCivilDay(dayNumber) {
     return resolveLocalDate(year, month, day);
 }
 
-export function stepLocalDay(date, direction, ceiling) {
+export function stepLocalDay(day, direction, ceiling) {
+    // The tracker can step from a captured civil day even after a zone change.
+    const start = typeof day === 'number' ? day : civilDayNumberOf(day);
     const firstDay = civilDayNumberOf(new Date(MIN_DATE_TIME));
     const finalDay = civilDayNumberOf(new Date(MAX_DATE_TIME));
     const lastDay = ceiling ? Math.min(finalDay, civilDayNumberOf(ceiling)) : finalDay;
-    for (let cursor = civilDayNumberOf(date) + direction;
+    for (let cursor = start + direction;
         cursor >= firstDay && cursor <= lastDay; cursor += direction) {
         const target = resolveCivilDay(cursor);
         if (target) return target;

@@ -1,6 +1,6 @@
 // Service Worker for Bountywell
 
-const APP_VERSION = '2.1.7';
+const APP_VERSION = '2.1.8';
 const CACHE_VERSION = `v${APP_VERSION}`;
 const CACHE_NAME = `bountywell-${CACHE_VERSION}`;
 const urlsToCache = [
@@ -10,14 +10,17 @@ const urlsToCache = [
     `/app.js?v=${APP_VERSION}`,
     '/js/categories.js',
     '/js/plan.js',
+    `/js/tracker-day.js?v=${APP_VERSION}`,
     '/js/storage.js',
     '/js/household.js',
     `/js/household.js?v=${APP_VERSION}`,
     '/js/day-log.js',
+    `/js/day-log.js?v=${APP_VERSION}`,
     '/js/pwa.js',
     `/js/history.js?v=${APP_VERSION}`,
     '/js/history-calendar.js',
     '/js/local-day.js',
+    `/js/local-day.js?v=${APP_VERSION}`,
     '/js/auth.js',
     `/js/auth.js?v=${APP_VERSION}`,
     '/js/focus-trap.js',
