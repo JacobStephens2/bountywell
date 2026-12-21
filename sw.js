@@ -1,6 +1,6 @@
 // Service Worker for Bountywell
 
-const APP_VERSION = '2.1.7';
+const APP_VERSION = '2.1.8';
 const CACHE_VERSION = `v${APP_VERSION}`;
 const CACHE_NAME = `bountywell-${CACHE_VERSION}`;
 const urlsToCache = [
@@ -10,6 +10,7 @@ const urlsToCache = [
     `/app.js?v=${APP_VERSION}`,
     '/js/categories.js',
     '/js/plan.js',
+    `/js/tracker-day.js?v=${APP_VERSION}`,
     '/js/storage.js',
     '/js/household.js',
     `/js/household.js?v=${APP_VERSION}`,

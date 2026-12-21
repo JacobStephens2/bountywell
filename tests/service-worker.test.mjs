@@ -62,4 +62,21 @@ test('the service worker refreshes unversioned app code without bypassing the ic
     assert.equal(cacheMode('/js/history-calendar.js'), 'reload');
     assert.equal(cacheMode('/js/local-day.js'), 'reload');
     assert.equal(cacheMode('/js/plan.js'), 'reload');
+    assert.equal(cacheMode('/js/tracker-day.js?v=' + version), 'reload');
+
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
+    assert.equal(entry, 'app.js?v=' + version);
+    const origin = 'https://example.test';
+    const modules = new Set([new URL(entry, origin).href]);
+    for (const url of modules) {
+        const request = precache.find(entry => entry.url === url);
+        assert.equal(request?.cache, 'reload', url + ' must be in the fresh precache');
+        const { pathname } = new URL(url);
+        const module = readFileSync(new URL('..' + pathname, import.meta.url), 'utf8');
+        for (const [, specifier] of module.matchAll(/\bfrom ['"](\.[^'"]+)['"]/g)) {
+            modules.add(new URL(specifier, url).href);
+        }
+    }
+    assert.ok(modules.has(new URL('/js/tracker-day.js?v=' + version, origin).href));
 });
