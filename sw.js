@@ -20,6 +20,7 @@ const urlsToCache = [
     `/js/history.js?v=${APP_VERSION}`,
     '/js/history-calendar.js',
     '/js/local-day.js',
+    `/js/local-day.js?v=${APP_VERSION}`,
     '/js/auth.js',
     `/js/auth.js?v=${APP_VERSION}`,
     '/js/focus-trap.js',

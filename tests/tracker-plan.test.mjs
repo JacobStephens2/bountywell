@@ -48,6 +48,7 @@ function startTracker(t) {
     const controls = new Map([
         'current-date', 'categories-container', 'profile-selector', 'progress-fill',
         'progress-count', 'total-servings', 'customize-btn', 'date-pill', 'date-picker',
+        'date-prev-btn', 'date-next-btn',
     ].map(id => [id, new Element()]));
     const body = new Element();
     globalThis.document = Object.assign(new EventTarget(), {
@@ -142,4 +143,37 @@ test('opening a day refreshes the selected Person’s Plan and shows that day’
     assert.equal(control('progress-count').textContent, 2);
     assert.equal(control('total-servings').textContent, 8);
     assert.match(control('categories-container').children[0].innerHTML, /Beans serving 8 of 8/);
+});
+
+test('datepicker recovery and arrows use the displayed Local day after a time-zone change', async t => {
+    const originalZone = process.env.TZ;
+    t.after(() => {
+        if (originalZone === undefined) delete process.env.TZ;
+        else process.env.TZ = originalZone;
+    });
+    process.env.TZ = 'America/New_York';
+    const { load, control } = startTracker(t);
+    storage.saveData('ada', { 'Tue Nov 14 2000': { beans: [0] } });
+    await load();
+    const picker = control('date-picker');
+    picker.value = '2000-11-14';
+    picker.dispatchEvent(new Event('change'));
+    assert.equal(control('progress-count').textContent, 1);
+
+    process.env.TZ = 'America/Chicago';
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (const invalid of ['', '9999-11-14']) {
+        picker.value = invalid;
+        picker.dispatchEvent(new Event('change'));
+        assert.equal(picker.value, '2000-11-14');
+        assert.match(control('current-date').textContent, /November 14, 2000/);
+        assert.equal(control('progress-count').textContent, 1);
+    }
+
+    control('date-prev-btn').click();
+    assert.equal(picker.value, '2000-11-13');
+    assert.equal(control('progress-count').textContent, 0);
+    control('date-next-btn').click();
+    assert.equal(picker.value, '2000-11-14');
+    assert.equal(control('progress-count').textContent, 1);
 });

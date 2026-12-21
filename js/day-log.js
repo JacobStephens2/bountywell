@@ -11,18 +11,14 @@
 
 import { stepLocalDay } from './local-day.js';
 
-export function dayKey(date) {
-    return date.toDateString();
-}
-
 // An open Tracker day can supply its captured Day key so a time-zone change
 // cannot redirect an edit. Calendar callers can still supply a local Date.
-function logKey(day) {
-    return typeof day === 'string' ? day : dayKey(day);
+export function dayKey(day) {
+    return typeof day === 'string' ? day : day.toDateString();
 }
 
 export function servingsDone(log, day, category) {
-    const stored = log[logKey(day)]?.[category.id];
+    const stored = log[dayKey(day)]?.[category.id];
     if (!Array.isArray(stored)) return 0;
     const inPlan = stored.filter(i => Number.isInteger(i) && i >= 0 && i < category.servings);
     return new Set(inPlan).size;
@@ -32,7 +28,7 @@ export function servingsDone(log, day, category) {
 // done count fills up to that box; tapping the first or last done box
 // clears the category; tapping a box in the middle trims back to it.
 export function tapServing(log, day, category, index) {
-    const key = logKey(day);
+    const key = dayKey(day);
     const done = servingsDone(log, key, category);
     let next;
     if (index >= done) next = index + 1;
@@ -42,12 +38,12 @@ export function tapServing(log, day, category, index) {
 }
 
 export function clearDay(log, day) {
-    const { [logKey(day)]: _cleared, ...rest } = log;
+    const { [dayKey(day)]: _cleared, ...rest } = log;
     return rest;
 }
 
 export function dayProgress(log, day, categories) {
-    const key = logKey(day);
+    const key = dayKey(day);
     let done = 0;
     let total = 0;
     for (const category of categories) {

@@ -4,9 +4,9 @@
 import { getCategoryNameHtml } from './js/categories.js';
 import * as plan from './js/plan.js';
 import * as storage from './js/storage.js';
-import { dayKey } from './js/day-log.js';
+import { dayKey } from './js/day-log.js?v=2.1.8';
 import { openTrackerDay } from './js/tracker-day.js?v=2.1.8';
-import { resolvePickerDay, stepLocalDay } from './js/local-day.js';
+import { civilDayNumberOf, resolvePickerDay, stepLocalDay } from './js/local-day.js?v=2.1.8';
 import * as household from './js/household.js?v=2.1.8';
 import { PwaManager } from './js/pwa.js';
 import { HistoryView } from './js/history.js?v=2.1.8';
@@ -28,7 +28,7 @@ if (window.performance && window.performance.navigation.type === window.performa
 
 class BountywellTracker {
     constructor() {
-        this.currentDate = new Date();
+        this.selectLocalDay(new Date());
         this.profiles = storage.loadProfiles();
         this.currentProfile = storage.loadCurrentProfile();
         this.pwa = new PwaManager();
@@ -56,7 +56,7 @@ class BountywellTracker {
     refreshAfterSync() {
         // Re-anchor to the real "today" in case the sync arrived after a day change
         if (this.isViewingToday()) {
-            this.currentDate = new Date();
+            this.selectLocalDay(new Date());
         }
         this.selectPerson(storage.loadCurrentProfile());
         this.profiles = storage.loadProfiles();
@@ -66,8 +66,7 @@ class BountywellTracker {
     }
 
     refreshTrackerDay() {
-        this.trackerDay = openTrackerDay(this.currentProfile, this.currentDate);
-        this.openDayLabel = this.currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+        this.trackerDay = openTrackerDay(this.currentProfile, this.currentDay.key);
         this.updateDateDisplay();
         const { initialView } = this.trackerDay;
         this.renderCategories(initialView.categories);
@@ -81,13 +80,26 @@ class BountywellTracker {
 
     // --- Date navigation ---
 
+    selectLocalDay(date) {
+        const year = String(date.getFullYear()).padStart(4, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        this.currentDay = {
+            key: dayKey(date),
+            number: civilDayNumberOf(date),
+            pickerValue: `${year}-${month}-${day}`,
+            label: date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+            shortLabel: date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }),
+        };
+    }
+
     navigateToDate(date) {
-        this.currentDate = date;
+        this.selectLocalDay(date);
         this.refreshTrackerDay();
     }
 
     isViewingToday() {
-        return this.trackerDay.key === dayKey(new Date());
+        return this.currentDay.key === dayKey(new Date());
     }
 
     returnToToday() {
@@ -96,13 +108,7 @@ class BountywellTracker {
 
     updateDateDisplay() {
         const dateElement = document.getElementById('current-date');
-        const options = {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        };
-        dateElement.textContent = this.currentDate.toLocaleDateString('en-US', options);
+        dateElement.textContent = this.currentDay.label;
 
         const backBtn = document.getElementById('back-to-today-btn');
         const isToday = this.isViewingToday();
@@ -119,10 +125,7 @@ class BountywellTracker {
         // Sync the hidden date picker value
         const picker = document.getElementById('date-picker');
         if (picker) {
-            const y = String(this.currentDate.getFullYear()).padStart(4, '0');
-            const m = String(this.currentDate.getMonth() + 1).padStart(2, '0');
-            const d = String(this.currentDate.getDate()).padStart(2, '0');
-            picker.value = `${y}-${m}-${d}`;
+            picker.value = this.currentDay.pickerValue;
         }
 
         // Disable next arrow if viewing today
@@ -456,7 +459,7 @@ class BountywellTracker {
         const datePrevBtn = document.getElementById('date-prev-btn');
         if (datePrevBtn) {
             datePrevBtn.addEventListener('click', () => {
-                const previous = stepLocalDay(this.currentDate, -1);
+                const previous = stepLocalDay(this.currentDay.number, -1);
                 if (previous) this.navigateToDate(previous);
             });
         }
@@ -464,7 +467,7 @@ class BountywellTracker {
         const dateNextBtn = document.getElementById('date-next-btn');
         if (dateNextBtn) {
             dateNextBtn.addEventListener('click', () => {
-                const next = stepLocalDay(this.currentDate, 1, new Date());
+                const next = stepLocalDay(this.currentDay.number, 1, new Date());
                 if (next) this.navigateToDate(next);
             });
         }
@@ -671,7 +674,7 @@ class BountywellTracker {
     // --- Reset ---
 
     resetDay() {
-        const dayLabel = this.isViewingToday() ? 'today' : this.openDayLabel;
+        const dayLabel = this.isViewingToday() ? 'today' : this.currentDay.shortLabel;
         if (!confirm(`Are you sure you want to reset all your progress for ${dayLabel}? This action cannot be undone.`)) {
             return;
         }
@@ -906,7 +909,7 @@ class BountywellTracker {
             const todayKey = dayKey(now);
             if (todayKey !== lastActiveDayKey) {
                 // Day changed — if user was viewing the old "today", advance to the new today
-                if (this.trackerDay.key === lastActiveDayKey) {
+                if (this.currentDay.key === lastActiveDayKey) {
                     this.navigateToDate(now);
                     if (this.auth.isLoggedIn) {
                         this.auth.refreshTokenIfNeeded().then(() => this.auth.sync()).catch(() => {});
