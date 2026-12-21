@@ -20,7 +20,7 @@ The words below mean one thing each in code, issues and reviews. Where the UI an
 
 **Day key** - `Date.toDateString()` of a Local day, for example `"Sun Oct 04 2026"`. Only `dayKey()` in `js/day-log.js` builds one. A Local day can have a Day key even when its Day log has no recorded Servings for that key.
 
-**Complete day** - a day where Servings done is at least the total Servings in the Person's current Plan (`done >= total`). Past days are judged against the current Plan, because historic Plans are not stored.
+**Complete day** - a day with a nonempty Plan where Servings done is at least the total Servings (`total > 0 && done >= total`). Past days are judged against the current Plan, because historic Plans are not stored.
 
 **Streak** - the number of consecutive Complete days ending on the previous Local day, plus today if today is already complete. An incomplete today leaves that run intact. A skipped civil date is outside the run. An existing Local day without recorded Servings is incomplete and ends the backward count before today.
 

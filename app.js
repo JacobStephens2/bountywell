@@ -38,7 +38,6 @@ class BountywellTracker {
     }
 
     init() {
-        this.updateDateDisplay();
         this.setProfileSelector();
         this.refreshTrackerDay();
         this.updateHeaderColor();
@@ -64,14 +63,15 @@ class BountywellTracker {
         this.setProfileSelector();
         this.refreshTrackerDay();
         this.updateHeaderColor();
-        this.updateDateDisplay();
     }
 
     refreshTrackerDay() {
         this.trackerDay = openTrackerDay(this.currentProfile, this.currentDate);
-        const { view } = this.trackerDay;
-        this.renderCategories(view.categories);
-        this.renderDay(view);
+        this.openDayLabel = this.currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+        this.updateDateDisplay();
+        const { initialView } = this.trackerDay;
+        this.renderCategories(initialView.categories);
+        this.renderDay(initialView);
     }
 
     selectPerson(personId) {
@@ -83,12 +83,11 @@ class BountywellTracker {
 
     navigateToDate(date) {
         this.currentDate = date;
-        this.updateDateDisplay();
         this.refreshTrackerDay();
     }
 
     isViewingToday() {
-        return dayKey(this.currentDate) === dayKey(new Date());
+        return this.trackerDay.key === dayKey(new Date());
     }
 
     returnToToday() {
@@ -636,7 +635,7 @@ class BountywellTracker {
         // Only celebrate for today, not when editing past dates
         if (!this.isViewingToday()) return;
 
-        const celebrationKey = storage.getCelebrationKey(this.currentProfile, dayKey(this.currentDate));
+        const celebrationKey = storage.getCelebrationKey(this.currentProfile, this.trackerDay.key);
         if (localStorage.getItem(celebrationKey)) {
             return;
         }
@@ -672,7 +671,7 @@ class BountywellTracker {
     // --- Reset ---
 
     resetDay() {
-        const dayLabel = this.isViewingToday() ? 'today' : this.currentDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+        const dayLabel = this.isViewingToday() ? 'today' : this.openDayLabel;
         if (!confirm(`Are you sure you want to reset all your progress for ${dayLabel}? This action cannot be undone.`)) {
             return;
         }
@@ -907,7 +906,7 @@ class BountywellTracker {
             const todayKey = dayKey(now);
             if (todayKey !== lastActiveDayKey) {
                 // Day changed — if user was viewing the old "today", advance to the new today
-                if (dayKey(this.currentDate) === lastActiveDayKey) {
+                if (this.trackerDay.key === lastActiveDayKey) {
                     this.navigateToDate(now);
                     if (this.auth.isLoggedIn) {
                         this.auth.refreshTokenIfNeeded().then(() => this.auth.sync()).catch(() => {});

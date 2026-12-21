@@ -15,6 +15,7 @@ const urlsToCache = [
     '/js/household.js',
     `/js/household.js?v=${APP_VERSION}`,
     '/js/day-log.js',
+    `/js/day-log.js?v=${APP_VERSION}`,
     '/js/pwa.js',
     `/js/history.js?v=${APP_VERSION}`,
     '/js/history-calendar.js',
