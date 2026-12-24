@@ -26,14 +26,18 @@ function getJwtSecret() {
 const JWT_SECRET = process.env.JWT_SECRET || getJwtSecret();
 const TOKEN_EXPIRY = '30d';
 
-function signToken(user) {
-    return jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
+function signToken(user, issuedAtSeconds) {
+    const claims = { userId: user.id, email: user.email };
+    if (issuedAtSeconds !== undefined) {
+        claims.iat = issuedAtSeconds;
+    }
+    return jwt.sign(claims, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
 }
 
 // password_replaced_at is UTC 'YYYY-MM-DD HH:MM:SS' from SQLite datetime().
-// JWT iat is unix seconds. Equal timestamps are not earlier, so a token issued
-// in the same second as the replacement still counts as current.
-function tokenIssuedBeforePasswordReplacement(issuedAtSeconds, passwordReplacedAt) {
+// JWT iat is unix seconds. The replacement second also contains tokens issued
+// before the password change, so a token from that second is not current.
+function tokenIssuedAtOrBeforePasswordReplacement(issuedAtSeconds, passwordReplacedAt) {
     if (passwordReplacedAt == null) {
         return false;
     }
@@ -44,7 +48,24 @@ function tokenIssuedBeforePasswordReplacement(issuedAtSeconds, passwordReplacedA
         .toISOString()
         .slice(0, 19)
         .replace('T', ' ');
-    return issuedAtUtc < passwordReplacedAt;
+    return issuedAtUtc <= passwordReplacedAt;
+}
+
+// A sign-in during the replacement second would carry that second as iat and
+// be rejected. Mint it at least one second later so it still authenticates.
+function signInIssuedAt(passwordReplacedAt) {
+    if (typeof passwordReplacedAt !== 'string') {
+        return undefined;
+    }
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (!tokenIssuedAtOrBeforePasswordReplacement(nowSeconds, passwordReplacedAt)) {
+        return undefined;
+    }
+    const replacedAtMs = Date.parse(`${passwordReplacedAt.replace(' ', 'T')}Z`);
+    if (!Number.isFinite(replacedAtMs)) {
+        return undefined;
+    }
+    return Math.floor(replacedAtMs / 1000) + 1;
 }
 
 // --- Auth middleware ---
@@ -61,7 +82,7 @@ function authenticate(req, res, next) {
         return res.status(401).json({ error: 'Invalid or expired token' });
     }
     const account = stmts.getUserById.get(decoded.userId);
-    if (account && tokenIssuedBeforePasswordReplacement(decoded.iat, account.password_replaced_at)) {
+    if (account && tokenIssuedAtOrBeforePasswordReplacement(decoded.iat, account.password_replaced_at)) {
         return res.status(401).json({ error: 'Invalid or expired token' });
     }
     req.user = decoded;
@@ -153,7 +174,7 @@ router.post('/login', authLimiter, (req, res) => {
         return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const token = signToken(user);
+    const token = signToken(user, signInIssuedAt(user.password_replaced_at));
     res.json({ token, email: user.email });
 });
 

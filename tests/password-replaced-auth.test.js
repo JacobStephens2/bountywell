@@ -79,7 +79,7 @@ function request(port, urlPath, { method = 'GET', token, body } = {}) {
     });
 }
 
-describe('password replacement and auth tokens', () => {
+describe('password replacement and auth tokens', { concurrency: false }, () => {
     let server;
     let port;
 
@@ -142,5 +142,50 @@ describe('password replacement and auth tokens', () => {
         });
         assert.equal(refreshLater.status, 200, 'refresh of a token issued after');
         assert.equal(JSON.parse(refreshLater.body).email, email);
+    });
+
+    it('rejects a bearer token issued in the same second as the stored password-replacement time', async () => {
+        const issuedAtSeconds = Math.floor(Date.now() / 1000);
+        const replacedAt = new Date(issuedAtSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
+        db.prepare('UPDATE users SET password_replaced_at = ? WHERE id = ?').run(replacedAt, userId);
+        const token = signToken(issuedAtSeconds);
+        assert.equal(jwt.verify(token, JWT_SECRET).iat, issuedAtSeconds);
+
+        const sameSecond = await request(port, '/api/data', { token });
+        assert.equal(sameSecond.status, 401);
+    });
+
+    it('signs in during the password-replacement second with a token issued at least one second later', async () => {
+        const password = 'sign-in-during-replacement';
+        const passwordHash = bcrypt.hashSync(password, 10);
+        let login = null;
+        let replacedAtSeconds = 0;
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const intoSecond = Date.now() % 1000;
+            if (intoSecond > 200) {
+                await new Promise((resolve) => setTimeout(resolve, 1000 - intoSecond + 15));
+            }
+            replacedAtSeconds = Math.floor(Date.now() / 1000);
+            const replacedAt = new Date(replacedAtSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
+            db.prepare('UPDATE users SET password_hash = ?, password_replaced_at = ? WHERE id = ?')
+                .run(passwordHash, replacedAt, userId);
+            login = await request(port, '/api/login', {
+                method: 'POST',
+                body: { email, password },
+            });
+            if (Math.floor(Date.now() / 1000) === replacedAtSeconds) {
+                break;
+            }
+            login = null;
+        }
+
+        assert.ok(login, 'sign-in stayed inside the replacement second');
+        assert.equal(login.status, 200, login.body);
+        const issuedAtSeconds = jwt.decode(JSON.parse(login.body).token).iat;
+        assert.equal(issuedAtSeconds >= replacedAtSeconds + 1, true);
+
+        const authed = await request(port, '/api/data', { token: JSON.parse(login.body).token });
+        assert.equal(authed.status, 200);
     });
 });
