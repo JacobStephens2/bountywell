@@ -33,6 +33,9 @@ test('the service worker refreshes unversioned app code without bypassing the ic
     const handlers = new Map();
     let precache;
     const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const pwa = readFileSync(new URL('../js/pwa.js', import.meta.url), 'utf8');
+    assert.ok(pwa.includes(`const APP_VERSION = 'v${version}'`));
+    assert.notEqual(version, '2.1.8', 'the cached 2.1.8 Household lacks the people export');
     const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
     runInNewContext(source, {
         self: {
@@ -58,6 +61,8 @@ test('the service worker refreshes unversioned app code without bypassing the ic
     assert.equal(cacheMode('/assets/icons/icon-512x512.png'), 'default');
     assert.equal(cacheMode(`/js/history.js?v=${version}`), 'reload');
     assert.equal(cacheMode(`/js/household.js?v=${version}`), 'reload');
+    assert.equal(cacheMode('/js/household.js'), 'reload');
+    assert.equal(cacheMode('/js/storage.js'), 'reload');
     assert.equal(cacheMode(`/js/auth.js?v=${version}`), 'reload');
     assert.equal(cacheMode('/js/history-calendar.js'), 'reload');
     assert.equal(cacheMode('/js/local-day.js'), 'reload');

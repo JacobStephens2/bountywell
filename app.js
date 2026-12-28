@@ -1,18 +1,19 @@
 // Bountywell - Main Application Logic
-// Version: 2.1.8 - Open and edit the selected Person's Tracker day
+// Version: 2.1.9 - Keep the selected Person current across Household changes
 
 import { getCategoryNameHtml } from './js/categories.js';
 import * as plan from './js/plan.js';
 import * as storage from './js/storage.js';
-import { dayKey } from './js/day-log.js?v=2.1.8';
-import { openTrackerDay } from './js/tracker-day.js?v=2.1.8';
-import { civilDayNumberOf, resolvePickerDay, stepLocalDay } from './js/local-day.js?v=2.1.8';
-import * as household from './js/household.js?v=2.1.8';
+import { dayKey } from './js/day-log.js?v=2.1.9';
+import { openTrackerDay } from './js/tracker-day.js?v=2.1.9';
+import { civilDayNumberOf, resolvePickerDay, stepLocalDay } from './js/local-day.js?v=2.1.9';
+import * as household from './js/household.js?v=2.1.9';
 import { PwaManager } from './js/pwa.js';
-import { HistoryView } from './js/history.js?v=2.1.8';
-import { AuthManager } from './js/auth.js?v=2.1.8';
+import { HistoryView } from './js/history.js?v=2.1.9';
+import { AuthManager } from './js/auth.js?v=2.1.9';
 import { trapFocus } from './js/focus-trap.js';
 
+const { people } = household;
 const applyHousehold = record => household.apply(record, plan.countsAreInRange);
 
 // Check for updates on page load (but don't clear cache aggressively)
@@ -29,8 +30,6 @@ if (window.performance && window.performance.navigation.type === window.performa
 class BountywellTracker {
     constructor() {
         this.selectLocalDay(new Date());
-        this.profiles = storage.loadProfiles();
-        this.currentProfile = storage.loadCurrentProfile();
         this.pwa = new PwaManager();
         this.history = new HistoryView(this, plan.resolve);
         this.auth = new AuthManager(this, applyHousehold);
@@ -38,9 +37,7 @@ class BountywellTracker {
     }
 
     init() {
-        this.setProfileSelector();
-        this.refreshTrackerDay();
-        this.updateHeaderColor();
+        this.renderPeople(people.read());
         this.setupEventListeners();
         this.setupDayChangeDetection();
         this.pwa.init();
@@ -58,11 +55,7 @@ class BountywellTracker {
         if (this.isViewingToday()) {
             this.selectLocalDay(new Date());
         }
-        this.selectPerson(storage.loadCurrentProfile());
-        this.profiles = storage.loadProfiles();
-        this.setProfileSelector();
-        this.refreshTrackerDay();
-        this.updateHeaderColor();
+        this.renderPeople(people.read(), { reopenDay: true });
     }
 
     refreshTrackerDay() {
@@ -73,9 +66,21 @@ class BountywellTracker {
         this.renderDay(initialView);
     }
 
-    selectPerson(personId) {
-        if (personId !== this.currentProfile) this.closeCustomize?.();
-        this.currentProfile = personId;
+    renderPeople({ profiles, selectedId, changed }, { reopenDay = false } = {}) {
+        const switched = selectedId !== this.currentProfile;
+        if (switched) this.closeCustomize?.();
+        if (this.profileEditor?.target && !people.matches(profiles, this.profileEditor.target)) {
+            this.profileEditor.close();
+        }
+        this.profiles = profiles;
+        this.currentProfile = selectedId;
+        this.setProfileSelector();
+        this.updateHeaderColor();
+        if (switched || reopenDay) {
+            this.refreshTrackerDay();
+            if (document.querySelector('.history-modal')) this.history.render();
+        }
+        if (changed) this.auth.schedulePush();
     }
 
     // --- Date navigation ---
@@ -175,7 +180,7 @@ class BountywellTracker {
 
             profileBtn.addEventListener('click', (e) => {
                 if (!e.target.classList.contains('edit-profile-btn')) {
-                    this.switchProfile(profileId);
+                    this.renderPeople(people.select(profileId));
                 }
             });
             editBtn.addEventListener('click', (e) => {
@@ -195,66 +200,21 @@ class BountywellTracker {
         profileContainer.appendChild(addBtn);
     }
 
-    // Pick the first palette color not already taken, so each person
-    // gets a visually distinct header.
-    nextProfileColor() {
-        const used = new Set(Object.values(this.profiles).map(p => p.color));
-        return storage.PROFILE_COLORS.find(c => !used.has(c)) || storage.PROFILE_COLORS[0];
-    }
-
     addProfile() {
         this.showProfileDialog({
             title: 'Add Person',
             name: '',
             emoji: '👤',
             saveLabel: 'Add',
-            onSave: (name, emoji) => {
-                const profileId = storage.createProfileId();
-                this.profiles[profileId] = {
-                    name: name || 'New person',
-                    color: this.nextProfileColor(),
-                    emoji
-                };
-                storage.saveProfiles(this.profiles);
-                this.auth.schedulePush();
-                // switchProfile re-renders the selector, so no extra call here.
-                this.switchProfile(profileId);
-            }
+            onSave: (name, emoji) => this.renderPeople(people.add({ name, emoji })),
         });
     }
 
-    deleteProfile(profileId) {
-        if (Object.keys(this.profiles).length <= 1) return;
-
-        const name = this.profiles[profileId].name;
+    deleteProfile(target) {
+        const { name } = target;
         if (!confirm(`Remove ${name} and all of their tracked history? This cannot be undone.`)) return;
 
-        delete this.profiles[profileId];
-        storage.deleteProfileData(profileId);
-        storage.saveProfiles(this.profiles);
-
-        if (this.currentProfile === profileId) {
-            // switchProfile bails if the id is unchanged, so move off the
-            // deleted profile before re-rendering.
-            this.selectPerson(Object.keys(this.profiles)[0]);
-            storage.saveCurrentProfile(this.currentProfile);
-        }
-
-        this.setProfileSelector();
-        this.refreshTrackerDay();
-        this.updateHeaderColor();
-        this.auth.schedulePush();
-    }
-
-    switchProfile(profileId) {
-        if (profileId === this.currentProfile) return;
-
-        this.selectPerson(profileId);
-        storage.saveCurrentProfile(profileId);
-
-        this.setProfileSelector();
-        this.refreshTrackerDay();
-        this.updateHeaderColor();
+        this.renderPeople(people.remove(target), { reopenDay: true });
     }
 
     updateHeaderColor() {
@@ -267,34 +227,30 @@ class BountywellTracker {
 
     editProfileName(profileId) {
         const profile = this.profiles[profileId];
-        const currentName = profile.name;
-        const currentEmoji = profile.emoji || '👤';
+        const target = { id: profileId, name: profile.name, emoji: profile.emoji || '👤' };
 
         this.showProfileDialog({
             title: 'Edit Profile',
-            name: currentName,
-            emoji: currentEmoji,
+            target,
+            name: target.name,
+            emoji: target.emoji,
             saveLabel: 'Save',
             // Only offer removal while at least one other person remains.
             onDelete: Object.keys(this.profiles).length > 1
-                ? () => this.deleteProfile(profileId)
+                ? () => this.deleteProfile(target)
                 : null,
-            onSave: (newName, newEmoji) => {
-                const name = newName || currentName;
-                if (name === currentName && newEmoji === currentEmoji) return;
-                this.profiles[profileId].name = name;
-                this.profiles[profileId].emoji = newEmoji;
-                storage.saveProfiles(this.profiles);
-                this.setProfileSelector();
-                this.showProfileNameUpdated(name);
-                this.auth.schedulePush();
+            onSave: (name, emoji) => {
+                const view = people.edit(target, { name, emoji });
+                this.renderPeople(view);
+                if (view.changed) this.showProfileNameUpdated(view.profiles[profileId].name);
             }
         });
     }
 
     // Shared add/edit person dialog. Used instead of prompt() so the
     // icon picker and delete action can live alongside the name field.
-    showProfileDialog({ title, name, emoji, saveLabel, onSave, onDelete }) {
+    showProfileDialog({ title, target, name, emoji, saveLabel, onSave, onDelete }) {
+        this.profileEditor?.close();
         const EMOJI_CHOICES = ['🧑', '👩', '👨', '🧓', '👵', '👴', '🧒', '👶', '👤', '👥', '🙂', '😀', '😎', '🤓', '🐱', '🐶', '🦊', '🐻', '🌟', '🌸', '🍎', '🥑', '💪', '❤️'];
         let selectedEmoji = emoji;
 
@@ -327,18 +283,23 @@ class BountywellTracker {
         input.focus();
         input.select();
 
-        const close = () => { releaseFocus(); modal.remove(); };
+        const close = () => {
+            if (this.profileEditor?.close !== close) return false;
+            this.profileEditor = null;
+            releaseFocus();
+            modal.remove();
+            return true;
+        };
+        this.profileEditor = { target, close };
         const save = () => {
-            onSave(input.value.trim(), selectedEmoji);
-            close();
+            if (close()) onSave(input.value.trim(), selectedEmoji);
         };
 
         modal.querySelector('#profile-edit-save').addEventListener('click', save);
         modal.querySelector('#profile-edit-cancel').addEventListener('click', close);
         if (onDelete) {
             modal.querySelector('#profile-delete').addEventListener('click', () => {
-                close();
-                onDelete();
+                if (close()) onDelete();
             });
         }
         const emojiGrid = modal.querySelector('#profile-emoji-grid');

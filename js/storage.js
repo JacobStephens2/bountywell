@@ -58,9 +58,11 @@ export function deleteProfileData(profileId) {
     localStorage.removeItem(getDietTypeStorageKey(profileId));
     localStorage.removeItem(`dailyDozenCustomServings_${profileId}`);
 
-    const celebrationPrefix = `dailyDozenCelebration_${profileId}_`;
+    // Imported IDs can contain underscores. Only the last one separates
+    // the Person from the Day key.
+    const celebrationPrefix = getCelebrationKey(profileId, '');
     Object.keys(localStorage)
-        .filter(key => key.startsWith(celebrationPrefix))
+        .filter(key => key.startsWith(celebrationPrefix) && key.lastIndexOf('_') === celebrationPrefix.length - 1)
         .forEach(key => localStorage.removeItem(key));
 }
 
@@ -68,8 +70,8 @@ export function saveProfiles(profiles) {
     localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
 }
 
-export function loadCurrentProfile() {
-    return localStorage.getItem(STORAGE_KEYS.CURRENT_PROFILE) || 'user';
+export function loadCurrentProfile(fallback = 'user') {
+    return localStorage.getItem(STORAGE_KEYS.CURRENT_PROFILE) ?? fallback;
 }
 
 export function saveCurrentProfile(profileId) {

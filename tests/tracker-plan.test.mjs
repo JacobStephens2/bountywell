@@ -26,6 +26,7 @@ class Element extends EventTarget {
     }
 
     appendChild(child) { this.append(child); }
+    removeChild(child) { child.remove(); }
     remove() {
         this.parentNode.children = this.parentNode.children.filter(child => child !== this);
     }
@@ -48,7 +49,7 @@ function startTracker(t) {
     const controls = new Map([
         'current-date', 'categories-container', 'profile-selector', 'progress-fill',
         'progress-count', 'total-servings', 'customize-btn', 'date-pill', 'date-picker',
-        'date-prev-btn', 'date-next-btn',
+        'date-prev-btn', 'date-next-btn', 'import-btn',
     ].map(id => [id, new Element()]));
     const body = new Element();
     globalThis.document = Object.assign(new EventTarget(), {
@@ -81,8 +82,8 @@ function startTracker(t) {
     };
 }
 
-test('an accepted sync that changes the selected Person dismisses their stale Customize draft', async t => {
-    const { load, control } = startTracker(t);
+async function pendingPull(t) {
+    const tracker = startTracker(t);
     localStorage.setItem('dailyDozenAuthToken', 'faux-token');
     const { promise: response, resolve: finishPull } = Promise.withResolvers();
     const { promise: requested, resolve: markRequested } = Promise.withResolvers();
@@ -92,19 +93,163 @@ test('an accepted sync that changes the selected Person dismisses their stale Cu
         markRequested();
         return response;
     });
-    await load();
+    await tracker.load();
     await requested;
+    return {
+        ...tracker,
+        pushes: t.mock.method(window.bountywellTracker.auth, 'schedulePush', () => {}).mock,
+        async accept(profiles) {
+            finishPull({
+                ok: true,
+                json: async () => ({ data: { profiles }, updatedAt: '2026-12-14T12:00:00' }),
+            });
+            await new Promise(setImmediate);
+        },
+    };
+}
+
+function editProfile(control, id) {
+    const button = control('profile-selector').children.find(button => button.dataset.profileId === id);
+    button.children.find(child => child.className === 'edit-profile-btn').click();
+    return document.querySelector('.profile-edit-modal');
+}
+
+test('a delayed pull removes Ada, closes her editor and opens Bo on the displayed day', async t => {
+    const { control, accept, pushes } = await pendingPull(t);
+    const picker = control('date-picker');
+    picker.value = '2000-11-14';
+    picker.dispatchEvent(new Event('change'));
+    const editor = editProfile(control, 'ada');
+    editor.querySelector('#profile-edit-input').value = 'Ada Marie';
+    const save = editor.querySelector('#profile-edit-save');
+    const remove = editor.querySelector('#profile-delete');
+
+    await accept({ bo: {
+        name: 'Bo', color: '#7c5724', customServings: { greens: 4 },
+        data: { 'Tue Nov 14 2000': { greens: [0, 1] } },
+    } });
+
+    assert.equal(document.querySelector('.profile-edit-modal'), null);
+    save.click();
+    remove.click();
+    assert.equal(storage.loadCurrentProfile(), 'bo');
+    assert.deepEqual(Object.keys(storage.loadProfiles()), ['bo']);
+    assert.equal(control('profile-selector').children[0].dataset.profileId, 'bo');
+    assert.equal(picker.value, '2000-11-14');
+    assert.equal(control('progress-count').textContent, 2);
+    assert.equal(control('total-servings').textContent, 4);
+    assert.equal(pushes.callCount(), 0);
+});
+
+for (const change of [{ name: 'Bobby' }, { emoji: '🐱' }]) {
+    test(`a pull changing the edited Person's ${Object.keys(change)[0]} invalidates Save and Remove`, async t => {
+        const { control, accept, pushes } = await pendingPull(t);
+        const editor = editProfile(control, 'bo');
+        editor.querySelector('#profile-edit-input').value = 'Older draft';
+        const profiles = storage.loadProfiles();
+        Object.assign(profiles.bo, change);
+        await accept(profiles);
+
+        assert.equal(document.querySelector('.profile-edit-modal'), null);
+        editor.querySelector('#profile-edit-save').click();
+        editor.querySelector('#profile-delete').click();
+        assert.deepEqual(storage.loadProfiles().bo, { ...profiles.bo, emoji: profiles.bo.emoji || '👤' });
+        assert.equal(storage.loadCurrentProfile(), 'ada');
+        assert.equal(pushes.callCount(), 0);
+    });
+}
+
+test('an unchanged editor saves against the latest Household after a pull', async t => {
+    const { control, accept, pushes } = await pendingPull(t);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const editor = editProfile(control, 'ada');
+    editor.querySelector('#profile-edit-input').value = 'Ada Marie';
+    await accept({
+        bo: { name: 'Robert', color: '#7c5724' },
+        ada: { name: 'Ada', color: '#3a5f7d', customServings: { greens: 5 } },
+    });
+    assert.equal(document.querySelector('.profile-edit-modal'), editor);
+    assert.equal(control('total-servings').textContent, 5);
+    assert.equal(pushes.callCount(), 0);
+    editor.querySelector('#profile-edit-save').click();
+    assert.deepEqual(storage.loadProfiles().ada, { name: 'Ada Marie', color: '#3a5f7d', emoji: '👤' });
+    assert.equal(storage.loadProfiles().bo.name, 'Robert');
+    assert.equal(storage.loadCurrentProfile(), 'ada');
+    assert.equal(pushes.callCount(), 1);
+    assert.ok(document.querySelector('.profile-update-confirmation'));
+    t.mock.timers.runAll();
+    assert.equal(document.querySelector('.profile-update-confirmation'), null);
+});
+
+test('tracker repairs startup, keeps switches local and queues one push per confirmed change', async t => {
+    const { load, control } = startTracker(t);
+    storage.saveCurrentProfile('obsolete');
+    await load();
+    assert.equal(storage.loadCurrentProfile(), 'ada');
+    assert.equal(control('total-servings').textContent, 3);
+    const pushes = t.mock.method(window.bountywellTracker.auth, 'schedulePush', () => {}).mock;
+    const selector = control('profile-selector');
+    control('customize-btn').click();
+    selector.children[1].click();
+    assert.equal(document.querySelector('.customize-modal'), null);
+    assert.equal(storage.loadCurrentProfile(), 'bo');
+    assert.equal(control('total-servings').textContent, 2);
+    editProfile(control, 'bo').querySelector('#profile-edit-save').click();
+    assert.equal(document.querySelector('.profile-update-confirmation'), null);
+    globalThis.confirm = () => false;
+    editProfile(control, 'ada').querySelector('#profile-delete').click();
+    assert.equal(pushes.callCount(), 0);
+
+    selector.children.at(-1).click();
+    const dialog = document.querySelector('.profile-edit-modal');
+    dialog.querySelector('#profile-edit-input').value = 'Cy';
+    dialog.querySelector('#profile-edit-save').click();
+    const added = storage.loadCurrentProfile();
+    assert.equal(storage.loadProfiles()[added].name, 'Cy');
+    assert.equal(pushes.callCount(), 1);
+    storage.saveCustomServings('ada', { beans: 6 });
+    globalThis.confirm = () => true;
+    editProfile(control, added).querySelector('#profile-delete').click();
+    assert.equal(storage.loadCurrentProfile(), 'ada');
+    assert.equal(control('total-servings').textContent, 6);
+    assert.equal(pushes.callCount(), 2);
+});
+
+test('only a confirmed import replaces People, refreshes the day and schedules a push', async t => {
+    const { load, control } = startTracker(t);
+    await load();
+    const pushes = t.mock.method(window.bountywellTracker.auth, 'schedulePush', () => {}).mock;
+    globalThis.alert = () => {};
+    globalThis.FileReader = class {
+        readAsText(file) { this.onload({ target: { result: JSON.stringify(file) } }); }
+    };
+    const importFile = profiles => {
+        const input = new Element();
+        const create = t.mock.method(document, 'createElement', () => input);
+        control('import-btn').click();
+        create.mock.restore();
+        input.files = [{ profiles }];
+        input.dispatchEvent(new Event('change'));
+    };
+    const replacement = { bo: { name: 'Bo', color: '#7c5724', customServings: { greens: 7 } } };
+    importFile({});
+    globalThis.confirm = () => false;
+    importFile(replacement);
+    assert.equal(pushes.callCount(), 0);
+    assert.equal(storage.loadCurrentProfile(), 'ada');
+    globalThis.confirm = () => true;
+    importFile(replacement);
+    assert.equal(storage.loadCurrentProfile(), 'bo');
+    assert.equal(control('total-servings').textContent, 7);
+    assert.equal(pushes.callCount(), 1);
+});
+
+test('an accepted sync that changes the selected Person dismisses their stale Customize draft', async t => {
+    const { control, accept } = await pendingPull(t);
     control('customize-btn').click();
     assert.ok(document.querySelector('.customize-modal'));
 
-    finishPull({
-        ok: true,
-        json: async () => ({
-            data: { profiles: { bo: { name: 'Bo', color: '#7c5724', customServings: { greens: 2 } } } },
-            updatedAt: '2026-12-14T12:00:00',
-        }),
-    });
-    await new Promise(setImmediate);
+    await accept({ bo: { name: 'Bo', color: '#7c5724', customServings: { greens: 2 } } });
 
     assert.equal(document.querySelector('.customize-modal'), null);
     assert.equal(storage.loadCurrentProfile(), 'bo');
@@ -118,9 +263,7 @@ test('removing another Person refreshes the selected Person’s Plan', async t =
     await load();
     storage.saveCustomServings('ada', { beans: 8 });
 
-    const boButton = control('profile-selector').children.find(button => button.dataset.profileId === 'bo');
-    boButton.children.find(child => child.className === 'edit-profile-btn').click();
-    document.querySelector('.profile-edit-modal').querySelector('#profile-delete').click();
+    editProfile(control, 'bo').querySelector('#profile-delete').click();
 
     assert.equal(storage.loadCurrentProfile(), 'ada');
     assert.deepEqual(Object.keys(storage.loadProfiles()), ['ada']);

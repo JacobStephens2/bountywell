@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../js/storage.js';
-import { snapshot, apply as applyHousehold, commit } from '../js/household.js';
+import { people, snapshot, apply as applyHousehold, commit } from '../js/household.js';
 import { countsAreInRange } from '../js/plan.js';
 import { createMemoryStorage } from './helpers/memory-storage.mjs';
 
@@ -58,6 +58,101 @@ function adaAndBo() {
 beforeEach(() => {
     installStorage();
 });
+
+test('Person reads repair obsolete selection and round-trip an empty id through Household replacement', () => {
+    assert.equal(people.read().selectedId, 'user');
+    localStorage.removeItem(storage.STORAGE_KEYS.CURRENT_PROFILE);
+    storage.saveProfiles({ first: { name: 'First' }, user: { name: 'Second' } });
+    assert.equal(people.read().selectedId, 'first');
+    assert.equal(storage.loadCurrentProfile(), 'first');
+    seedHousehold();
+    storage.saveCurrentProfile('constructor');
+    const view = people.read();
+    assert.equal(view.selectedId, 'ada');
+    assert.equal(storage.loadCurrentProfile(), 'ada');
+    view.profiles.ada.name = 'Detached';
+    assert.equal(people.read().profiles.ada.name, 'Ada');
+
+    const { ada, bo } = adaAndBo();
+    commit(apply({ profiles: { ada, '': bo } }));
+    const before = dumpStorage();
+    assert.equal(people.select('').changed, false);
+    assert.deepEqual(dumpStorage(), { ...before, [storage.STORAGE_KEYS.CURRENT_PROFILE]: '' });
+    commit(apply({ profiles: { ada, '': bo } }));
+    assert.equal(people.read().selectedId, '');
+    assert.equal(storage.loadCurrentProfile(), '');
+});
+
+test('adding selects the new Person using the first available color and the current membership', () => {
+    seedHousehold();
+    const added = people.add({ name: '', emoji: '🐱' });
+    assert.equal(added.changed, true);
+    assert.equal(storage.loadCurrentProfile(), added.selectedId);
+    assert.deepEqual(added.profiles[added.selectedId], { name: 'New person', emoji: '🐱', color: '#3a5f7d' });
+    assert.deepEqual(storage.loadProfiles(), added.profiles);
+    assert.deepEqual(snapshot().profiles.ada, adaAndBo().ada);
+
+    storage.saveProfiles(Object.fromEntries(storage.PROFILE_COLORS.map((color, i) => [i, { name: 'Bo', color }])));
+    const full = people.add({ name: 'Cy', emoji: '👤' });
+    assert.equal(full.profiles[full.selectedId].color, '#38672a');
+    assert.equal(Object.keys(full.profiles).length, storage.PROFILE_COLORS.length + 1);
+});
+
+test('edit checks the displayed details and only writes a real profile change', t => {
+    seedHousehold();
+    const bo = { id: 'bo', name: 'Bo', emoji: '👤' };
+    const writes = t.mock.method(localStorage, 'setItem');
+    for (const id of ['ada', 'constructor', 'missing']) assert.equal(people.select(id).selectedId, 'ada');
+    assert.equal(people.edit(bo, { name: '', emoji: '👤' }).changed, false);
+    assert.equal(writes.mock.callCount(), 0);
+    writes.mock.restore();
+
+    const edited = people.edit(bo, { name: '', emoji: '🐱' });
+    assert.equal(edited.changed, true);
+    assert.equal(edited.selectedId, 'ada');
+    assert.deepEqual(edited.profiles.bo, { name: 'Bo', color: '#7c5724', emoji: '🐱' });
+    assert.equal(people.edit(bo, { name: 'Late', emoji: '👤' }).changed, false);
+    const ada = { id: 'ada', name: 'Ada', emoji: '🫘' };
+    assert.equal(people.edit(ada, { name: 'Ada Lee', emoji: '🫘' }).changed, true);
+    const expected = adaAndBo();
+    expected.ada.name = 'Ada Lee';
+    expected.bo.emoji = '🐱';
+    assert.deepEqual(snapshot().profiles, expected);
+    assert.equal(people.edit(ada, { name: 'Late', emoji: '👤' }).profiles.ada.name, 'Ada Lee');
+});
+
+for (const selected of ['ada', 'ada_jr']) {
+    test(`removal with ${selected} selected cleans only the removed Person and protects the survivor`, () => {
+        const { ada, bo } = adaAndBo();
+        commit(apply({ profiles: { ada, ada_jr: bo } }));
+        storage.saveCurrentProfile(selected);
+        const removedFlag = storage.getCelebrationKey('ada', DAY);
+        const keptFlag = storage.getCelebrationKey('ada_jr', DAY);
+        localStorage.setItem(removedFlag, '1');
+        localStorage.setItem(keptFlag, '1');
+        const target = { id: 'ada', name: 'Ada', emoji: '🫘' };
+        const before = dumpStorage();
+        assert.equal(people.remove({ ...target, emoji: '🐱' }).changed, false);
+        assert.equal(people.remove({ ...target, name: 'Older' }).changed, false);
+        assert.deepEqual(dumpStorage(), before);
+
+        const result = people.remove(target);
+        assert.equal(result.changed, true);
+        assert.equal(result.selectedId, 'ada_jr');
+        assert.equal(storage.loadCurrentProfile(), 'ada_jr');
+        assert.deepEqual(snapshot(), { profiles: { ada_jr: bo } });
+        assert.equal(localStorage.getItem(storage.getProfileStorageKey('ada')), null);
+        assert.equal(localStorage.getItem(storage.getDietTypeStorageKey('ada')), null);
+        assert.equal(localStorage.getItem('dailyDozenCustomServings_ada'), null);
+        assert.equal(localStorage.getItem(removedFlag), null);
+        assert.equal(localStorage.getItem(keptFlag), '1');
+
+        const after = dumpStorage();
+        assert.equal(people.remove(target).changed, false);
+        assert.equal(people.remove({ id: 'ada_jr', name: 'Bo', emoji: '👤' }).changed, false);
+        assert.deepEqual(dumpStorage(), after);
+    });
+}
 
 test('snapshot emits a Plan, a null Plan, and an emoji', () => {
     seedHousehold();

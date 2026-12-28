@@ -41,6 +41,85 @@ function storedEmoji(profiles, id) {
     return isNonEmptyString(emoji) ? emoji : DEFAULT_EMOJI;
 }
 
+function selection(profiles, preferredId) {
+    return preferredId !== null && hasOwn(profiles, preferredId) ? preferredId : Object.keys(profiles)[0];
+}
+
+function membership(previous, profiles, preferredId) {
+    const removedIds = Object.keys(previous).filter(id => !hasOwn(profiles, id));
+    return { removedIds, selectedId: selection(profiles, preferredId) };
+}
+
+function saveMembership(profiles, { removedIds, selectedId }) {
+    storage.saveProfiles(profiles);
+    for (const id of removedIds) storage.deleteProfileData(id);
+    storage.saveCurrentProfile(selectedId);
+}
+
+function replaceMembership(previous, profiles, preferredId) {
+    const changes = membership(previous, profiles, preferredId);
+    saveMembership(profiles, changes);
+    return { profiles, selectedId: changes.selectedId, changed: true };
+}
+
+function read() {
+    const profiles = storage.loadProfiles();
+    const current = storage.loadCurrentProfile(null);
+    const selectedId = selection(profiles, current);
+    if (selectedId !== current) storage.saveCurrentProfile(selectedId);
+    return { profiles, selectedId, changed: false };
+}
+
+// An editor can outlive the Household it opened against. Compare only the
+// details it displayed, so a newer color, Plan or Day log can be retained.
+function matches(profiles, { id, name, emoji }) {
+    return hasOwn(profiles, id) && profiles[id].name === name && storedEmoji(profiles, id) === emoji;
+}
+
+export const people = {
+    read,
+    matches,
+
+    add({ name, emoji }) {
+        const profiles = storage.loadProfiles();
+        const id = storage.createProfileId();
+        const used = new Set(Object.values(profiles).map(person => person.color));
+        const color = storage.PROFILE_COLORS.find(color => !used.has(color)) || storage.PROFILE_COLORS[0];
+        const next = { ...profiles, [id]: { name: name || 'New person', color, emoji } };
+        return replaceMembership(profiles, next, id);
+    },
+
+    edit(target, { name, emoji }) {
+        const view = read();
+        if (!matches(view.profiles, target)) return view;
+        const person = view.profiles[target.id];
+        const nextName = name || person.name;
+        if (nextName === person.name && emoji === target.emoji) return view;
+        person.name = nextName;
+        person.emoji = emoji;
+        storage.saveProfiles(view.profiles);
+        return { ...view, changed: true };
+    },
+
+    remove(target) {
+        const view = read();
+        const { profiles, selectedId } = view;
+        if (!matches(profiles, target) || Object.keys(profiles).length <= 1) return view;
+        const next = { ...profiles };
+        delete next[target.id];
+        return replaceMembership(profiles, next, selectedId);
+    },
+
+    select(id) {
+        const view = read();
+        if (hasOwn(view.profiles, id) && view.selectedId !== id) {
+            storage.saveCurrentProfile(id);
+            view.selectedId = id;
+        }
+        return view;
+    },
+};
+
 export function snapshot() {
     const profiles = storage.loadProfiles();
     const out = {};
@@ -122,11 +201,8 @@ export function apply(record, countsAreInRange = legacyCountsAreInRange) {
         dayLogs[id] = structuredClone(dayLog);
     }
 
-    const removedIds = Object.keys(storedProfiles).filter(id => !hasOwn(people, id));
-    const storedSelected = storage.loadCurrentProfile();
-    const selectedId = hasOwn(people, storedSelected) ? storedSelected : ids[0];
-
-    return { applied: true, people, plans, dayLogs, removedIds, selectedId };
+    const changes = membership(storedProfiles, people, storage.loadCurrentProfile(null));
+    return { applied: true, people, plans, dayLogs, ...changes };
 }
 
 export function commit(result) {
@@ -140,11 +216,5 @@ export function commit(result) {
         storage.saveData(id, result.dayLogs[id]);
         profiles[id] = { name: person.name, color: person.color, emoji: person.emoji };
     }
-    storage.saveProfiles(profiles);
-
-    for (const id of result.removedIds) {
-        storage.deleteProfileData(id);
-    }
-
-    storage.saveCurrentProfile(result.selectedId);
+    saveMembership(profiles, result);
 }
