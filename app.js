@@ -203,8 +203,6 @@ class BountywellTracker {
     addProfile() {
         this.showProfileDialog({
             title: 'Add Person',
-            name: '',
-            emoji: '👤',
             saveLabel: 'Add',
             onSave: (name, emoji) => this.renderPeople(people.add({ name, emoji })),
         });
@@ -232,8 +230,6 @@ class BountywellTracker {
         this.showProfileDialog({
             title: 'Edit Profile',
             target,
-            name: target.name,
-            emoji: target.emoji,
             saveLabel: 'Save',
             // Only offer removal while at least one other person remains.
             onDelete: Object.keys(this.profiles).length > 1
@@ -249,8 +245,9 @@ class BountywellTracker {
 
     // Shared add/edit person dialog. Used instead of prompt() so the
     // icon picker and delete action can live alongside the name field.
-    showProfileDialog({ title, target, name, emoji, saveLabel, onSave, onDelete }) {
+    showProfileDialog({ title, target, saveLabel, onSave, onDelete }) {
         this.profileEditor?.close();
+        const { name = '', emoji = '👤' } = target ?? {};
         const EMOJI_CHOICES = ['🧑', '👩', '👨', '🧓', '👵', '👴', '🧒', '👶', '👤', '👥', '🙂', '😀', '😎', '🤓', '🐱', '🐶', '🦊', '🐻', '🌟', '🌸', '🍎', '🥑', '💪', '❤️'];
         let selectedEmoji = emoji;
 
@@ -280,6 +277,7 @@ class BountywellTracker {
         const input = modal.querySelector('#profile-edit-input');
         // Assigned rather than interpolated so quotes in a name can't break the markup.
         input.value = name;
+        const initialValue = input.value;
         input.focus();
         input.select();
 
@@ -292,7 +290,9 @@ class BountywellTracker {
         };
         this.profileEditor = { target, close };
         const save = () => {
-            if (close()) onSave(input.value.trim(), selectedEmoji);
+            if (!close()) return;
+            // Imported names can include whitespace that the editor would trim.
+            onSave(input.value === initialValue ? name : input.value.trim(), selectedEmoji);
         };
 
         modal.querySelector('#profile-edit-save').addEventListener('click', save);

@@ -159,6 +159,15 @@ for (const change of [{ name: 'Bobby' }, { emoji: '🐱' }]) {
     });
 }
 
+test('saving an untouched imported name', async t => {
+    const { control, accept, pushes } = await pendingPull(t);
+    await accept({ ada: { name: ' Ada ', color: '#38672a' } });
+    editProfile(control, 'ada').querySelector('#profile-edit-save').click();
+    assert.equal(pushes.callCount(), 0);
+    assert.equal(storage.loadProfiles().ada.name, ' Ada ');
+    assert.equal(document.querySelector('.profile-update-confirmation'), null);
+});
+
 test('an unchanged editor saves against the latest Household after a pull', async t => {
     const { control, accept, pushes } = await pendingPull(t);
     t.mock.timers.enable({ apis: ['setTimeout'] });
