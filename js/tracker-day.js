@@ -1,4 +1,4 @@
-import * as dayLog from './day-log.js?v=2.1.8';
+import * as dayLog from './day-log.js?v=2.1.9';
 import { resolve } from './plan.js';
 import * as storage from './storage.js';
 
