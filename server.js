@@ -87,8 +87,9 @@ function staticFilesOutsideData(root) {
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Trust the Apache reverse proxy for correct client IP in rate limiting
-app.set('trust proxy', 1);
+// Apache proxies /api/ to 127.0.0.1. Trust that loopback hop only, so a
+// direct connection cannot supply its own X-Forwarded-For client address.
+app.set('trust proxy', 'loopback');
 
 // Parse JSON bodies (before API routes)
 app.use(express.json({ limit: '2mb' }));
@@ -125,9 +126,9 @@ app.get('*', (req, res) => {
 });
 
 if (require.main === module) {
-    app.listen(PORT, () => {
+    app.listen(PORT, '127.0.0.1', () => {
         console.log(`Bountywell server running on port ${PORT}`);
-        console.log(`Visit: http://localhost:${PORT}`);
+        console.log(`Visit: http://127.0.0.1:${PORT}`);
     });
 }
 
